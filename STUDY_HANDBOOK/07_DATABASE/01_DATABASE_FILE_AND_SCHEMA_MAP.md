@@ -1,0 +1,83 @@
+# 01 — Database File and Schema Map
+
+> **Module:** 07 Database · **Prerequisites:** [03_FOUNDATION_CONCEPTS/07_DATABASE_FUNDAMENTALS.md](../03_FOUNDATION_CONCEPTS/07_DATABASE_FUNDAMENTALS.md)
+
+Where everything database-related lives, and which tables exist.
+
+---
+
+## 1. Files that define or touch the database
+
+| File | Role |
+|---|---|
+| [backend/accounts/models.py](../../backend/accounts/models.py) | The schema of SpendLog's own tables, as Python classes |
+| [backend/accounts/migrations/0001–0007](../../backend/accounts/migrations/) | Ordered, versioned schema changes generated from the models |
+| [backend/backend/settings.py:116-140](../../backend/backend/settings.py#L116-L140) | Which database to connect to (SQLite or Supabase PostgreSQL) |
+| `backend/.env` (untracked) | `USE_SUPABASE`, `DB_NAME`, `DB_USER`, `DB_PASSWORD`, `DB_HOST`, `DB_PORT` (values never documented) |
+| `backend/db.sqlite3` (untracked) | The local SQLite database file |
+| [backend/accounts/views.py](../../backend/accounts/views.py), [serializers.py](../../backend/accounts/serializers.py) | All queries and writes (through the ORM) |
+| [backend/accounts/admin.py](../../backend/accounts/admin.py) | Browsing tables at `/admin/` |
+| [backend/accounts/tests.py](../../backend/accounts/tests.py) | Builds rows in a throwaway test database |
+
+## 2. Every table in the database
+
+Running `python manage.py migrate` creates SpendLog's tables plus those of each installed Django app:
+
+| Table | Owner app | Purpose in SpendLog |
+|---|---|---|
+| `accounts_contact` | accounts | Contacts |
+| `accounts_transaction` | accounts | Group expenses |
+| `accounts_transactionsplit` | accounts | Participants' shares |
+| `accounts_individualtransaction` | accounts | Lend / borrow entries |
+| `auth_user` | django.contrib.auth | Users |
+| `auth_group`, `auth_permission`, `auth_user_groups`, `auth_user_user_permissions`, `auth_group_permissions` | django.contrib.auth | Permission system (used only by the admin) |
+| `django_content_type` | contenttypes | Model registry |
+| `django_session` | sessions | Admin login sessions |
+| `django_admin_log` | admin | History of admin edits |
+| `django_migrations` | Django | Which migrations have been applied |
+| `token_blacklist_outstandingtoken` | simplejwt | Every refresh token issued (one row per login) |
+| `token_blacklist_blacklistedtoken` | simplejwt | Refresh tokens revoked at logout |
+
+> **Watch out:** `token_blacklist_outstandingtoken` gains a row on **every login** and is never cleaned up automatically. SimpleJWT provides `python manage.py flushexpiredtokens` to delete expired ones; nothing in SpendLog runs it.
+
+## 3. Column map of SpendLog's tables
+
+| Table | Column | Type (PostgreSQL) | Null | Notes |
+|---|---|---|---|---|
+| `accounts_contact` | `id` | bigint, PK | no | `BigAutoField` |
+| | `owner_id` | integer → `auth_user.id` | no | `PROTECT` |
+| | `name` | varchar(100) | no | unique with `owner_id` |
+| | `created_at` | timestamp with time zone | no | set on insert |
+| `accounts_transaction` | `id` | bigint, PK | no | |
+| | `payer_user_id` | integer → `auth_user.id` | **yes** | `PROTECT` |
+| | `payer_contact_id` | bigint → `accounts_contact.id` | **yes** | `PROTECT` |
+| | `total_amount` | numeric(10,2) | no | |
+| | `note` | text | no | may be empty string |
+| | `transaction_datetime` | timestamptz | no | user-chosen |
+| | `created_at` | timestamptz | no | |
+| `accounts_transactionsplit` | `id` | bigint, PK | no | |
+| | `transaction_id` | bigint → `accounts_transaction.id` | no | **`CASCADE`** |
+| | `user_id` | integer → `auth_user.id` | yes | `PROTECT` |
+| | `contact_id` | bigint → `accounts_contact.id` | yes | `PROTECT` |
+| | `amount` | numeric(10,2) | no | |
+| | `settled_amount` | numeric(10,2) | no | default 0 |
+| `accounts_individualtransaction` | `id` | bigint, PK | no | |
+| | `contact_id` | bigint → `accounts_contact.id` | no | `PROTECT` |
+| | `direction` | varchar(10) | no | `"lend"` / `"borrow"` |
+| | `amount` | numeric(10,2) | no | |
+| | `settled_amount` | numeric(10,2) | no | default 0 |
+| | `note` | text | no | |
+| | `transaction_datetime` | timestamptz | no | |
+| | `created_at` | timestamptz | no | |
+
+Why is `owner_id` an `integer` while the others are `bigint`? SpendLog's models use `BigAutoField` ids (the Django 6 default for new apps), but Django's own `auth` app keeps `AutoField` for `auth_user.id`. A foreign key always takes the type of the column it points to. Verified (run) in the SQLite DDL produced by `sqlmigrate`: `"user_id" integer NULL REFERENCES "auth_user"`, `"contact_id" bigint …`.
+
+## 4. Where to go next
+
+| Topic | Chapter |
+|---|---|
+| The diagram | [02_SPENDLOG_ER_DIAGRAM.md](02_SPENDLOG_ER_DIAGRAM.md) |
+| What each relationship means | [03_TABLES_FIELDS_AND_RELATIONSHIPS.md](03_TABLES_FIELDS_AND_RELATIONSHIPS.md) |
+| Keys, constraints, deletion rules | [04_KEYS_CONSTRAINTS_AND_ON_DELETE.md](04_KEYS_CONSTRAINTS_AND_ON_DELETE.md) |
+| Real SQL generated by SpendLog | [05_DJANGO_ORM_AND_SQL.md](05_DJANGO_ORM_AND_SQL.md) |
+| How the schema evolved | [06_MIGRATIONS.md](06_MIGRATIONS.md) |
