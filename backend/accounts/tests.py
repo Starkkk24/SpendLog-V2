@@ -757,3 +757,99 @@ class ProfileBalanceTests(APITestCase):
             self.get_profile()
 
         self.assertLessEqual(len(queries), 3)
+
+
+class DataIntegrityRegressionTests(APITestCase):
+    """
+    Each test pins a bug where bad input either crashed (500) or
+    saved splits that no longer add up to the transaction total.
+    """
+
+    def setUp(self):
+        self.user = User.objects.create_user("owner", password="pw")
+        self.client.force_authenticate(self.user)
+        self.alice = Contact.objects.create(owner=self.user, name="Alice")
+        self.when = timezone.now().isoformat()
+
+    def create(self, splits, total="100", payer_user=True):
+        return self.client.post("/transactions/", {
+            "payer_user": self.user.id if payer_user else None,
+            "payer_contact": None if payer_user else self.alice.id,
+            "total_amount": total,
+            "note": "",
+            "transaction_datetime": self.when,
+            "splits": splits,
+        }, format="json")
+
+    def me(self, amount):
+        return {"user": self.user.id, "contact": None, "amount": amount}
+
+    def alice_split(self, amount):
+        return {"user": None, "contact": self.alice.id, "amount": amount}
+
+    def assert_splits_match_total(self, transaction_id):
+        transaction = Transaction.objects.get(id=transaction_id)
+        split_total = sum(s.amount for s in transaction.splits.all())
+        self.assertEqual(split_total, transaction.total_amount)
+
+    def test_delete_contact_with_individual_transaction_returns_400(self):
+        IndividualTransaction.objects.create(
+            contact=self.alice, direction="lend",
+            amount=Decimal("10"), transaction_datetime=timezone.now(),
+        )
+        response = self.client.delete(f"/contacts/{self.alice.id}/")
+        self.assertEqual(response.status_code, 400)
+        self.assertTrue(Contact.objects.filter(id=self.alice.id).exists())
+
+    def test_settle_with_non_numeric_amount_returns_400(self):
+        tx = self.create([self.me("50"), self.alice_split("50")]).json()
+        split_id = next(s["id"] for s in tx["splits"] if s["contact"])
+        individual = IndividualTransaction.objects.create(
+            contact=self.alice, direction="lend",
+            amount=Decimal("10"), transaction_datetime=timezone.now(),
+        )
+        for bad in ("abc", "NaN", "Infinity"):
+            r1 = self.client.post(
+                f"/transaction-splits/{split_id}/settle/",
+                {"amount": bad}, format="json",
+            )
+            r2 = self.client.post(
+                f"/individual-transactions/{individual.id}/settle/",
+                {"amount": bad}, format="json",
+            )
+            self.assertEqual(r1.status_code, 400, bad)
+            self.assertEqual(r2.status_code, 400, bad)
+
+    def test_negative_split_and_non_positive_total_rejected(self):
+        response = self.create([self.me("150"), self.alice_split("-50")])
+        self.assertEqual(response.status_code, 400)
+        response = self.create([self.me("0"), self.alice_split("0")], total="0")
+        self.assertEqual(response.status_code, 400)
+
+    def test_payer_may_have_zero_share(self):
+        response = self.create([self.me("0"), self.alice_split("100")])
+        self.assertEqual(response.status_code, 201)
+
+    def test_settled_participant_amount_cannot_change(self):
+        tx = self.create([self.me("50"), self.alice_split("50")]).json()
+        split_id = next(s["id"] for s in tx["splits"] if s["contact"])
+        self.client.post(
+            f"/transaction-splits/{split_id}/settle/",
+            {"amount": "20"}, format="json",
+        )
+        response = self.client.patch(f"/transactions/{tx['id']}/", {
+            "splits": [self.me("70"), self.alice_split("30")],
+        }, format="json")
+        self.assertEqual(response.status_code, 400)
+        self.assert_splits_match_total(tx["id"])
+
+    def test_old_payer_removed_on_payer_change(self):
+        tx = self.create([self.me("50"), self.alice_split("50")]).json()
+        response = self.client.patch(f"/transactions/{tx['id']}/", {
+            "payer_user": None,
+            "payer_contact": self.alice.id,
+            "splits": [self.alice_split("100")],
+        }, format="json")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(len(response.json()["splits"]), 1)
+        self.assert_splits_match_total(tx["id"])

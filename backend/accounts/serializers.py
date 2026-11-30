@@ -145,6 +145,11 @@ class TransactionSerializer(serializers.ModelSerializer):
                 "total_amount": "This field is required."
             })
 
+        if total_amount <= 0:
+            raise serializers.ValidationError({
+                "total_amount": "Total amount must be greater than zero."
+            })
+
         # Exactly one payer
         if bool(payer_user) == bool(payer_contact):
             raise serializers.ValidationError(
@@ -175,6 +180,12 @@ class TransactionSerializer(serializers.ModelSerializer):
                 split_user = split.get("user")
                 split_contact = split.get("contact")
                 split_amount = split["amount"]
+
+            # Zero is allowed: a payer can cover others without a share.
+            if split_amount < 0:
+                raise serializers.ValidationError({
+                    "splits": "Split amounts cannot be negative."
+                })
 
             # Exactly one participant
             if bool(split_user) == bool(split_contact):
@@ -356,8 +367,10 @@ class TransactionSerializer(serializers.ModelSerializer):
 
                 for key, existing_split in existing_splits.items():
 
-                    # Old payer is specially handled during payer change.
-                    if payer_changed and key == original_payer_key:
+                    # The original payer's settlement is automatic, so their
+                    # amount stays editable (and a payer change is handled
+                    # separately below).
+                    if key == original_payer_key:
                         continue
 
                     if existing_split.settled_amount > 0:
@@ -371,6 +384,7 @@ class TransactionSerializer(serializers.ModelSerializer):
                                 )
                             })
 
+                        if incoming_split["amount"] != existing_split.amount:
                             raise serializers.ValidationError({
                                 "splits": (
                                     f"Amount for an already-settled participant cannot be changed. "
@@ -481,10 +495,16 @@ class TransactionSerializer(serializers.ModelSerializer):
                 # Settled participants are already protected above.
                 # -----------------------------------------------------
 
+                # The old payer's settlement was automatic, not real,
+                # so a removed old payer is deleted like an unsettled one.
+
                 for key, existing_split in existing_splits.items():
 
                     if key not in incoming_splits:
-                        if existing_split.settled_amount == 0:
+                        if (
+                            existing_split.settled_amount == 0
+                            or (payer_changed and key == original_payer_key)
+                        ):
                             existing_split.delete()
 
             return instance

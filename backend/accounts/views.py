@@ -2,7 +2,7 @@ from django.shortcuts import render
 from django.contrib.auth.models import User
 from django.db import transaction as db_transaction
 from django.db.models import F, Q
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation
 
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import IsAuthenticated
@@ -122,7 +122,10 @@ def contact_detail(request, pk):
         return Response(serializer.errors, status=400)
     elif request.method == "DELETE":
     
-        if TransactionSplit.objects.filter(contact=contact).exists():
+        if (
+            TransactionSplit.objects.filter(contact=contact).exists()
+            or IndividualTransaction.objects.filter(contact=contact).exists()
+        ):
             return Response(
                 {
                     "error": (
@@ -571,6 +574,16 @@ def profile_balance_view(request):
         })
 
 
+def parse_amount(value):
+    # Returns a finite Decimal, or None for anything else
+    # ("abc", "NaN", "Infinity", lists, ...).
+    try:
+        amount = Decimal(str(value))
+    except (InvalidOperation, ValueError, TypeError):
+        return None
+    return amount if amount.is_finite() else None
+
+
 @api_view(["POST"])
 @permission_classes([IsAuthenticated])
 def settle_split_view(request, split_id):
@@ -633,9 +646,9 @@ def settle_split_view(request, split_id):
                 status=400
             )
 
-        try:
-            amount = Decimal(str(amount))
-        except (ValueError, TypeError):
+        amount = parse_amount(amount)
+
+        if amount is None:
             return Response(
                 {"error": "Invalid settlement amount."},
                 status=400
@@ -877,9 +890,9 @@ def settle_individual_transaction_view(request, transaction_id):
                 status=400
             )
 
-        try:
-            amount = Decimal(str(amount))
-        except (ValueError, TypeError):
+        amount = parse_amount(amount)
+
+        if amount is None:
             return Response(
                 {"error": "Invalid settlement amount."},
                 status=400
