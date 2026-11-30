@@ -9,7 +9,7 @@
 | Origin | Example | What the frontend receives |
 |---|---|---|
 | Network | Offline phone; Render asleep/timeout; CORS rejection | `AxiosError` with **no** `response` |
-| 5xx | Unhandled exception (F2–F4), Render 502 during deploy | `response.status >= 500`, body may be HTML |
+| 5xx | Unhandled exception (F2; F3/F4 fixed in `646b8bd`), Render 502 during deploy | `response.status >= 500`, body may be HTML |
 | 401 | Expired/invalid token | Handled by the interceptor first (§2) |
 | 403 | Settling someone else's split | `{"error": "…"}` |
 | 404 | Unknown or foreign id | `{"detail": "No Contact matches the given query."}` or `{"error": "… not found."}` |

@@ -132,7 +132,7 @@ Each amount is sent as a two-decimal **string**, which DRF parses into an exact 
 | Total locked after real settlement | Total input `disabled={hasRealSettlement}`, with the note "Total is locked because a split has been settled." |
 | Payer locked after real settlement | Payer picker disabled (`changePayer` returns early) |
 | Settled participants cannot be removed | No remove button when `isLocked(split)` |
-| Settled participants' amounts are fixed | Amount input `readOnly` and excluded from redistribution (`distributeEqually`, `amountsFromPercentages` keep locked cents) |
+| Settled participants' amounts are fixed (400 since `646b8bd`) | Amount input `readOnly` and excluded from redistribution (`distributeEqually`, `amountsFromPercentages` keep locked cents) |
 | New payer must be in splits | `changePayer` **adds** the new payer automatically |
 | Percentages | Always converted to amounts before saving |
 

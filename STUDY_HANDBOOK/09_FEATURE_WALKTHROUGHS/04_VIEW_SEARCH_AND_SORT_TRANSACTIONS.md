@@ -1,6 +1,6 @@
 # Feature 04 — View, Search and Sort Transactions
 
-> **Source files:** [transactions/page.tsx](../../frontend/app/%28main%29/transactions/page.tsx), [transactions/[id]/page.tsx](../../frontend/app/%28main%29/transactions/[id]/page.tsx), [services/transactions.ts:43-51](../../frontend/services/transactions.ts#L43-L51), [views.py:141-234](../../backend/accounts/views.py#L141-L234), [serializers.py:40-116](../../backend/accounts/serializers.py#L40-L116)
+> **Source files:** [transactions/page.tsx](../../frontend/app/%28main%29/transactions/page.tsx), [transactions/[id]/page.tsx](../../frontend/app/%28main%29/transactions/[id]/page.tsx), [services/transactions.ts:43-51](../../frontend/services/transactions.ts#L43-L51), [views.py:144-237](../../backend/accounts/views.py#L144-L237), [serializers.py:40-116](../../backend/accounts/serializers.py#L40-L116)
 
 ## 1. Feature overview
 A day-grouped list of every transaction you paid or one of your contacts paid, with free-text search and four sort orders; tapping a row opens a detail view with the settlement progress and each participant's share.

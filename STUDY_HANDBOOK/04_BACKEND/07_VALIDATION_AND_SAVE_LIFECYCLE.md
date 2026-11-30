@@ -1,6 +1,6 @@
 # 07 — Validation and Save Lifecycle (`TransactionSerializer`)
 
-> **Module:** 04 Backend · **Source:** [serializers.py:118-490](../../backend/accounts/serializers.py#L118-L490) · **Read time:** 60 minutes · **Prerequisites:** [06_SERIALIZERS.md](06_SERIALIZERS.md)
+> **Module:** 04 Backend · **Source:** [serializers.py:118-510](../../backend/accounts/serializers.py#L118-L510) · **Read time:** 60 minutes · **Prerequisites:** [06_SERIALIZERS.md](06_SERIALIZERS.md)
 
 `TransactionSerializer.validate()`, `create()` and `update()` hold SpendLog's most important business rules. This chapter goes through them block by block, then tests them against real scenarios that were run during the audit.
 
@@ -74,9 +74,13 @@ def validate(self, data):
 
 This is what lets `PATCH {"note": "renamed"}` pass every rule using the stored values (Verified (run), scenario D below).
 
-### 2.2 Payer rules
+### 2.2 Payer rules (and a positive total)
 
 ```python
+    # serializers.py:148-151 — added in 646b8bd
+    if total_amount <= 0:
+        raise serializers.ValidationError({"total_amount": "Total amount must be greater than zero."})
+
     # Exactly one payer
     if bool(payer_user) == bool(payer_contact):
         raise serializers.ValidationError("Exactly one of payer_user or payer_contact must be provided.")
@@ -92,6 +96,7 @@ This is what lets `PATCH {"note": "renamed"}` pass every rule using the stored v
 
 | Rule | Why |
 |---|---|
+| Total must be greater than zero | A ₹0 or negative expense means nothing. `DecimalField` happily stores `-100.00`, so the serializer has to refuse it. Because the check uses the *effective* total, a PATCH that omits `total_amount` re-checks the stored value. (Added in `646b8bd`; finding F20.) |
 | Exactly one payer | The model allows both or neither to be `NULL`; the serializer is the only guard (no DB `CheckConstraint`). A non-dict error goes under `non_field_errors`. |
 | User payer must be you | You cannot record another *user* as having paid — users are private accounts |
 | Contact payer must be yours | Foreign contact ids are rejected (`test_foreign_contact_rejected_as_payer` expects exactly `{"payer_contact": ["You can only use your own contacts."]}`) |
@@ -111,6 +116,10 @@ This is what lets `PATCH {"note": "renamed"}` pass every rule using the stored v
             split_user = split.get("user")
             split_contact = split.get("contact")
             split_amount = split["amount"]
+
+        # Zero is allowed: a payer can cover others without a share.
+        if split_amount < 0:                          # added in 646b8bd
+            raise serializers.ValidationError({"splits": "Split amounts cannot be negative."})
 
         if bool(split_user) == bool(split_contact):
             raise serializers.ValidationError({"splits": "Each split must have exactly one user or contact."})
@@ -134,6 +143,7 @@ This is what lets `PATCH {"note": "renamed"}` pass every rule using the stored v
 | Technique | Explanation |
 |---|---|
 | `isinstance(split, TransactionSplit)` | The same loop handles stored splits (objects) and submitted ones (dicts) |
+| `split_amount < 0` (not `<= 0`) | Negative shares are refused: before `646b8bd`, splits of you 150 / alice −50 summed to 100 and were saved, giving a meaningless "you owe alice ₹50" from her own expense. **Zero is allowed on purpose**: "I paid ₹100 for alice" is you 0 / alice 100, and the payer must still appear in the splits (rule 2.4). |
 | `participant_key` strings | `"user:1"` and `"contact:1"` must not collide even though both ids are 1, so the type is part of the key |
 | `set()` for duplicates | `in` on a set is fast and clear |
 | `split_total += split_amount` | Sums `Decimal`s exactly |
@@ -159,7 +169,7 @@ The payer must have a share so the auto-settlement in `create()` has a split to 
 ## 3. `create()` — atomic insert with auto-settlement
 
 ```python
-# serializers.py:231-257
+# serializers.py:242-268
 def create(self, validated_data):
     splits_data = validated_data.pop("splits")
 
@@ -213,14 +223,15 @@ flowchart TD
     F -- yes --> G["incoming_splits = {key: data}"]
     G --> H{"payer changed and new payer missing?"}
     H -- yes --> X3["400 new payer must appear"]
-    H -- no --> I{"any settled participant missing?<br/>(old payer skipped on payer change)"}
-    I -- yes --> X4["400 cannot remove settled participant"]
-    I -- no --> J["save transaction fields"]
+    H -- no --> I{"for each settled participant<br/>(original payer always skipped)"}
+    I -- "missing" --> X4["400 cannot remove settled participant"]
+    I -- "amount changed" --> X5["400 settled participant's amount cannot change"]
+    I -- "present, same amount" --> J["save transaction fields"]
     F -- no --> J
     J --> K{"splits sent?"}
     K -- no --> Z["return instance"]
     K -- yes --> L["reconcile each incoming split"]
-    L --> M["delete removed splits with settled_amount == 0"]
+    L --> M["delete removed splits with settled_amount == 0,<br/>or the old payer after a payer change"]
     M --> Z
 ```
 
@@ -248,7 +259,37 @@ real_settlement_exists = any(
 
 The payer's split is always "settled" (auto-settlement), so it is excluded. Real settlement means *someone else has paid back something*. Once that is true, the money already exchanged would become meaningless if the total or payer changed, so both are locked.
 
-### 4.3 Reconciling splits
+### 4.3 Locking settled participants
+
+```python
+# serializers.py:368-395
+for key, existing_split in existing_splits.items():
+
+    # The original payer's settlement is automatic, so their
+    # amount stays editable (and a payer change is handled
+    # separately below).
+    if key == original_payer_key:
+        continue
+
+    if existing_split.settled_amount > 0:
+        incoming_split = incoming_splits.get(key)
+
+        if incoming_split is None:
+            raise serializers.ValidationError({"splits": "A participant with settlement activity cannot be removed."})
+
+        if incoming_split["amount"] != existing_split.amount:
+            raise serializers.ValidationError({"splits": f"Amount for an already-settled participant cannot be changed. ..."})
+```
+
+| Line | Explanation |
+|---|---|
+| `if key == original_payer_key: continue` | The payer's split looks "settled" (`settled_amount == amount`), but that settlement is automatic. Skipping it keeps the payer's amount editable, which matches the edit modal's rule `isLocked = settled_amount > 0 && !isOriginalPayer`. |
+| `incoming_split is None` | Someone who already paid back cannot vanish from the bill. |
+| `incoming_split["amount"] != existing_split.amount` | Someone who already paid back keeps the share they paid against. Both values are `Decimal`, so `Decimal("10")` and `Decimal("10.00")` compare equal. |
+
+Because these checks run **before** anything is saved, and inside `transaction.atomic()`, a 400 here leaves the database untouched.
+
+### 4.4 Reconciling splits
 
 For each incoming split, exactly one branch applies:
 
@@ -258,9 +299,26 @@ For each incoming split, exactly one branch applies:
 | Old payer during a payer change | `payer_changed and key == original_payer_key` | Keep the row; set `amount` = incoming, `settled_amount = 0` (loses auto-settlement, now owes) |
 | Payer (new or unchanged) | `key == new_payer_key` | Set `amount` and `settled_amount` to the incoming amount (stays auto-settled) |
 | Unsettled participant | `existing_split.settled_amount == 0` | Update `amount` |
-| Settled non-payer participant | none of the above | **Nothing happens** (see F1) |
+| Settled non-payer participant | none of the above | Nothing to write: §4.3 already guaranteed the incoming amount equals the stored one |
 
-Then every existing split **not** in the incoming list is deleted — but only if its `settled_amount == 0`.
+Then every existing split **not** in the incoming list is deleted if either:
+
+```python
+# serializers.py:498-508
+# The old payer's settlement was automatic, not real,
+# so a removed old payer is deleted like an unsettled one.
+if key not in incoming_splits:
+    if (
+        existing_split.settled_amount == 0
+        or (payer_changed and key == original_payer_key)
+    ):
+        existing_split.delete()
+```
+
+- its `settled_amount == 0` (nobody has paid anything against it), **or**
+- it is the **old payer after a payer change**. Their `settled_amount` is still the automatic one at this point, and a payer change is only possible when no real settlement exists (§4.2), so deleting it loses no repayment history.
+
+Settled non-payer participants never reach this loop missing from the request, because §4.3 already returned a 400 for them.
 
 ## 5. Scenarios run during the audit
 
@@ -274,13 +332,20 @@ All run against an in-memory SQLite database through `PATCH /transactions/<id>/`
 | E | Same | Change payer to alice | **400** `{"payer": "The payer cannot be changed after settlement activity."}` |
 | F | You paid 20; no settlement | Payer → bob, bob not in splits | **400** `{"splits": ["The payer must appear exactly once in the splits."]}` (from `validate()`) |
 | G | You paid 20; no settlement | Payer → alice, both stay | **200**: you 10 / settled **0** (now owe), alice 10 / settled **10** (auto) |
-| F1 | You paid 30; alice 10 settled 5; bob 10 | You 5, alice **15**, bob 10 (sums to 30) | **200**, but alice stays at **10** → stored splits sum to **25 ≠ 30** |
-| F18 | You paid 20; alice 10; no settlement | Payer → alice, splits = only alice 20 | **200**, but your old split (10, settled 10) is **not** deleted → stored splits sum to **30 ≠ 20** |
+| F1 | You paid 30; alice 10 settled 5; bob 10 | You 5, alice **15**, bob 10 (sums to 30) | Before `646b8bd`: **200**, but alice stayed at **10**, so stored splits summed to **25 ≠ 30**. Now: **400** "Amount for an already-settled participant cannot be changed." |
+| F18 | You paid 20; alice 10; no settlement | Payer → alice, splits = only alice 20 | Before `646b8bd`: **200**, but your old split (10, settled 10) was **not** deleted, so stored splits summed to **30 ≠ 20**. Now: **200** with exactly one split (alice 20, settled 20). |
+| F20 | (create) | You 150, alice **−50**, total 100 | Before `646b8bd`: **201**. Now: **400** `{"splits": ["Split amounts cannot be negative."]}` |
+| F20 | (create) | You 0, alice 0, total **0** | Now: **400** `{"total_amount": ["Total amount must be greater than zero."]}` |
+| — | (create) | You **0**, alice 100 (you covered her) | **201**, a zero share is allowed |
 
-### Why F1 happens — unreachable code
+The "now" results are pinned by `DataIntegrityRegressionTests` in [tests.py:762](../../backend/accounts/tests.py#L762) (Verified (run), 42 tests OK).
+
+### Why F1 happened: unreachable code (fixed in `646b8bd`)
+
+This is worth studying because it is a classic Python bug that no error message ever reveals. Before the fix the code read:
 
 ```python
-# serializers.py:363-381
+# serializers.py before 646b8bd
 if existing_split.settled_amount > 0:
     incoming_split = incoming_splits.get(key)
 
@@ -296,13 +361,15 @@ if existing_split.settled_amount > 0:
                 ...
 ```
 
-The second `raise` was meant to run when the incoming amount differs from the stored one, but it is indented inside the `if incoming_split is None:` block, directly after another `raise`, so it can never execute. Then the reconcile step skips settled participants. The request succeeds, the amount is silently ignored, and the "splits sum to total" invariant — which `validate()` checked against the *incoming* amounts — no longer holds in the database. The edit modal prevents this in the UI by making settled participants read-only.
+The second `raise` was meant to run when the incoming amount differs from the stored one, but it was indented inside the `if incoming_split is None:` block, directly after another `raise`, so it could never execute. Then the reconcile step skipped settled participants. The request succeeded, the amount was silently ignored, and the "splits sum to total" invariant (which `validate()` had checked against the *incoming* amounts) no longer held in the database. The edit modal hid this in the UI by making settled participants read-only.
 
-*A minimal fix (suggestion, not applied):* dedent the block and guard it with `if incoming_split["amount"] != existing_split.amount:`.
+**The fix** gave the second `raise` its own condition at the right indentation: `if incoming_split["amount"] != existing_split.amount:` (§4.3). Simply un-indenting it would have exposed a second problem. The loop used to skip the original payer only *during a payer change*, so with the check live it also locked the **payer's** auto-settled amount. The existing test `test_patch_response_reflects_new_and_removed_splits` caught that (it edits the payer's amount 10 → 20). That is why the skip became `if key == original_payer_key: continue` for every edit.
 
-### Why F18 happens
+> **Lesson:** a `raise` (or `return`) ends a block. Any line after it *in the same block* is dead code. Linters such as Ruff and Pylint flag this as "unreachable code".
 
-The removal step only deletes splits with `settled_amount == 0`. The old payer's split still carries its auto-settlement at that point (the reset to 0 only happens in the reconcile branch, which runs only when the old payer *is* in the incoming list). *Suggested fix:* in the removal loop, also delete the old payer's split when `payer_changed` and its only settlement is the auto-settlement.
+### Why F18 happened (fixed in `646b8bd`)
+
+The removal step only deleted splits with `settled_amount == 0`. The old payer's split still carried its auto-settlement at that point (the reset to 0 only happens in the reconcile branch, which runs only when the old payer *is* in the incoming list). The fix adds `or (payer_changed and key == original_payer_key)` to the delete condition (§4.4).
 
 ## 6. Error shapes differ by where they are raised
 
@@ -315,12 +382,13 @@ The edit modal's `apiError()` helper ([EditTransactionModel.tsx:137](../../front
 
 ## 7. Practical exercise
 
-On a scratch branch, write a test that reproduces F1:
+F1 is fixed and pinned by `test_settled_participant_amount_cannot_change`. To see what a regression test is worth:
 
-1. Create a transaction you paid (30) with alice 10 (settled 5) and bob 10.
-2. PATCH with alice 15, you 5, bob 10.
-3. Assert the response is 400 — the test fails today.
-4. Fix the unreachable block and watch it pass. Run the full suite to check nothing else broke.
+1. Read that test and `test_old_payer_removed_on_payer_change` in `DataIntegrityRegressionTests`. Note the helper `assert_splits_match_total()`: it checks the **database**, not just the response.
+2. On a scratch branch, indent the `if incoming_split["amount"] != ...` block back under `if incoming_split is None:` (re-creating the dead code).
+3. Run `USE_SUPABASE=False python manage.py test accounts` and watch exactly that test fail.
+4. Now change `if key == original_payer_key:` back to `if payer_changed and key == original_payer_key:`. Which *older* test fails, and why? (Answer in the "Why F1 happened" section above.)
+5. Discard the branch.
 
 ## Related chapters
 - [09_FEATURE_WALKTHROUGHS/03_CREATE_SPLIT_TRANSACTION.md](../09_FEATURE_WALKTHROUGHS/03_CREATE_SPLIT_TRANSACTION.md)

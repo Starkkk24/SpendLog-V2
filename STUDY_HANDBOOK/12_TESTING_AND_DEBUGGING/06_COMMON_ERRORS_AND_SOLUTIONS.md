@@ -29,8 +29,8 @@
 | 404 `"No Contact matches the given query."` | Wrong id, or another user's contact |
 | 405 `Method "PUT" not allowed.` | Use PATCH |
 | 500 `IntegrityError … unique_contact_per_owner` | Duplicate contact name (F2) |
-| 500 `ProtectedError` | Deleting a contact that has lend/borrow entries (F3) |
-| 500 `decimal.InvalidOperation` | Non-numeric settle amount (F4) |
+| 500 `ProtectedError` | Deleting a contact that has lend/borrow entries. Fixed in `646b8bd` (F3); if you see it again, a new `PROTECT` foreign key to `Contact` is missing from the pre-check in `contact_detail` |
+| 500 `decimal.InvalidOperation` | Non-numeric settle amount. Fixed in `646b8bd` (F4) via `parse_amount()`; if you see it again, some code parses a `Decimal` without that helper |
 | `RuntimeError: You called this URL via POST, but the URL doesn't end in a slash` | Missing trailing `/` on a POST (DEBUG mode) |
 
 ## 3. Frontend — development

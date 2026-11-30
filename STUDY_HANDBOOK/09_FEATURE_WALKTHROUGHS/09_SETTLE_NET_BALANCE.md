@@ -1,6 +1,6 @@
 # Feature 09 — Settle Net Balance (Settle Everything with a Contact)
 
-> **Source files:** [contacts/[id]/page.tsx:249-264](../../frontend/app/%28main%29/contacts/[id]/page.tsx#L249-L264), [services/balance.ts:14-20](../../frontend/services/balance.ts#L14-L20), [views.py:383-431](../../backend/accounts/views.py#L383-L431) · **Introduced:** `c015e19` (2026-11-01)
+> **Source files:** [contacts/[id]/page.tsx:249-264](../../frontend/app/%28main%29/contacts/[id]/page.tsx#L249-L264), [services/balance.ts:14-20](../../frontend/services/balance.ts#L14-L20), [views.py:386-434](../../backend/accounts/views.py#L386-L434) · **Introduced:** `c015e19` (2026-11-01)
 
 ## 1. Feature overview
 One action that marks every open item with a contact — expense shares in both directions and personal loans — as fully settled, bringing the net balance to zero.
@@ -27,7 +27,7 @@ State `showSettleAll`, `settlingAll`. `handleSettleAll()` guards against double 
 
 ## 6. Backend implementation
 ```python
-# views.py:383-431 (condensed)
+# views.py:386-434 (condensed)
 @api_view(["POST"])
 @permission_classes([IsAuthenticated])
 def settle_contact_view(request, pk):

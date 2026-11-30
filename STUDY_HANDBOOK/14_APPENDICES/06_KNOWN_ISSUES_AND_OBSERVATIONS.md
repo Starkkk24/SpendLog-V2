@@ -1,6 +1,6 @@
 # Appendix 06 — Known Issues and Observations
 
-> Findings from the 2026-11-07 audit of commit `8e648b9`. **Nothing was changed in the application.** Each item states the evidence, the impact, and a suggested fix. Use them as study material and as a backlog (milestone M9). When you fix one, mark it **Fixed in `<hash>`** here and in [PROJECT_INVENTORY.md §13](../00_START_HERE/PROJECT_INVENTORY.md) rather than deleting it.
+> Findings from the 2026-11-07 audit of commit `8e648b9`. The audit itself changed nothing in the application. Fixed items are marked **✅ Fixed in `<hash>`** and kept for study. **2026-12-01:** F1, F3, F4 and F18 were fixed in `646b8bd`, and F20 was found and fixed in the same commit. Each item states the evidence, the impact, and a suggested fix. Use them as study material and as a backlog (milestone M9). When you fix one, mark it **Fixed in `<hash>`** here and in [PROJECT_INVENTORY.md §13](../00_START_HERE/PROJECT_INVENTORY.md) rather than deleting it.
 
 Severity: **High** = wrong money data or a security exposure if triggered · **Medium** = wrong behaviour users can hit · **Low** = robustness or tidiness.
 
@@ -8,17 +8,24 @@ Severity: **High** = wrong money data or a security exposure if triggered · **M
 
 ## Data integrity
 
-### F1 — Settled participant's new amount silently ignored · High · Verified (run)
-- **Where:** [serializers.py:363-381](../../backend/accounts/serializers.py#L363-L381), reconcile step in `update()`.
-- **What:** the check meant to reject changing a settled participant's amount is unreachable (it follows a `raise` inside the `if incoming_split is None:` block). The reconcile step then skips settled participants. `validate()` already checked the *incoming* amounts summed to the total.
-- **Impact:** via the API, stored splits stop summing to the total (probe: total 30, splits 25). The edit modal prevents it in the UI.
-- **Fix:** dedent the block and guard with `if incoming_split["amount"] != existing_split.amount:`; add a final "stored sum == total" check inside `atomic()`.
+### F1 — Settled participant's new amount silently ignored · High · ✅ Fixed in `646b8bd`
+- **Where:** [serializers.py:368-395](../../backend/accounts/serializers.py#L368-L395), settled-participant check in `update()`.
+- **What it was:** the check meant to reject changing a settled participant's amount was unreachable (it followed a `raise` inside the `if incoming_split is None:` block). The reconcile step then skipped settled participants. `validate()` had already checked that the *incoming* amounts summed to the total.
+- **Impact it had:** via the API, stored splits stopped summing to the total (probe: total 30, splits 25). The edit modal hid it in the UI.
+- **How it was fixed:** the check now has its own guard, `if incoming_split["amount"] != existing_split.amount:` → 400. The loop now skips the original payer on every edit (`if key == original_payer_key: continue`) so the payer's auto-settled amount stays editable, as the UI expects. Regression test: `test_settled_participant_amount_cannot_change` (Verified (run)).
+- **Not done:** the extra safety net suggested by the audit, a final "stored sum == total" assertion inside `atomic()`. It remains an optional hardening step.
 
-### F18 — Old payer's split kept when removed during a payer change · High · Verified (run)
-- **Where:** removal loop at the end of `update()`.
-- **What:** splits are only deleted when `settled_amount == 0`; the old payer's split still carries its auto-settlement.
-- **Impact:** stored splits sum to more than the total (probe: 20 vs 30); reachable from the edit modal.
-- **Fix:** treat the old payer's auto-settlement as removable when `payer_changed`; same final sum check as F1.
+### F18 — Old payer's split kept when removed during a payer change · High · ✅ Fixed in `646b8bd`
+- **Where:** removal loop at the end of `update()` ([serializers.py:498-508](../../backend/accounts/serializers.py#L498-L508)).
+- **What it was:** splits were only deleted when `settled_amount == 0`; the old payer's split still carried its auto-settlement.
+- **Impact it had:** stored splits summed to more than the total (probe: 20 vs 30); reachable from the edit modal.
+- **How it was fixed:** the delete condition is now `settled_amount == 0 or (payer_changed and key == original_payer_key)`. This is safe because a payer change is refused whenever real settlement exists. Regression test: `test_old_payer_removed_on_payer_change` (Verified (run)).
+
+### F20 — Negative split amounts and non-positive totals accepted · High · ✅ Fixed in `646b8bd`
+- **Where:** `TransactionSerializer.validate()` ([serializers.py:148-151](../../backend/accounts/serializers.py#L148-L151), [184-188](../../backend/accounts/serializers.py#L184-L188)).
+- **What it was:** found on 2026-12-01 (not in the original audit). Only "splits sum to total" was checked, so you 150 / alice −50 (total 100) was saved with **201**, as was a total of 0 or less.
+- **Impact it had:** meaningless balances: a negative share flips who owes whom.
+- **How it was fixed:** `total_amount <= 0` → 400 on `total_amount`; any `split_amount < 0` → 400 on `splits`. **Zero shares stay allowed**, so a payer can cover others entirely (you 0 / alice 100). Regression tests: `test_negative_split_and_non_positive_total_rejected`, `test_payer_may_have_zero_share` (Verified (run)).
 
 ### F6 — Transactions with settlement activity can be deleted · Medium · Verified (run)
 - **Where:** `transaction_detail` DELETE.
@@ -31,13 +38,13 @@ Severity: **High** = wrong money data or a security exposure if triggered · **M
 - **Cause:** `owner` is read-only, so DRF skips the `(owner, name)` unique validator; the database raises `IntegrityError`.
 - **Fix:** `validate_name()` with `context={"request": request}` from both contact views.
 
-### F3 — Deleting a contact that only has lend/borrow entries · Medium · Verified (run)
-- **Cause:** pre-check covers splits only; `IndividualTransaction.contact` is `PROTECT`.
-- **Fix:** also check `contact.individual_transactions.exists()`, or catch `ProtectedError`.
+### F3 — Deleting a contact that only has lend/borrow entries · Medium · ✅ Fixed in `646b8bd`
+- **Cause it had:** the pre-check covered splits only; `IndividualTransaction.contact` is `PROTECT`, so `contact.delete()` raised `ProtectedError` → 500.
+- **How it was fixed:** `contact_detail` DELETE now also checks `IndividualTransaction.objects.filter(contact=contact).exists()` and returns the same 400 message ([views.py:125-140](../../backend/accounts/views.py#L125-L140)). Regression test: `test_delete_contact_with_individual_transaction_returns_400` (Verified (run)).
 
-### F4 — Non-numeric settle amount · Low · Verified (run)
-- **Cause:** `Decimal("abc")` raises `decimal.InvalidOperation`, not caught by `except (ValueError, TypeError)`.
-- **Fix:** `except (InvalidOperation, ValueError, TypeError)` in both settle views; better, a shared parser.
+### F4 — Non-numeric settle amount · Low · ✅ Fixed in `646b8bd`
+- **Cause it had:** `Decimal("abc")` raises `decimal.InvalidOperation`, which `except (ValueError, TypeError)` did not catch → 500.
+- **How it was fixed:** a shared helper `parse_amount()` ([views.py:577-584](../../backend/accounts/views.py#L577-L584)) catches `InvalidOperation` too, and also rejects `NaN` and `Infinity` (`Decimal("NaN")` parses without error but is not a usable amount). Both settle views call it and return 400 "Invalid settlement amount." Regression test: `test_settle_with_non_numeric_amount_returns_400` (Verified (run)).
 
 ## Authentication and session
 

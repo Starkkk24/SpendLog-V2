@@ -20,13 +20,13 @@ How SpendLog's views read input, decide status codes and shape output — with t
 Query parameters are always text. SpendLog converts them explicitly:
 
 ```python
-# balance_view — views.py:364-365
+# balance_view — views.py:367-368
 settled_param = request.query_params.get("settled", "false")
 show_settled = settled_param.lower() == "true"        # anything except "true" means False
 ```
 
 ```python
-# statement_view — views.py:452-468
+# statement_view — views.py:455-471
 status = request.query_params.get("status", "unsettled")
 if status not in ("unsettled", "settled", "all"):
     return Response({"error": "Invalid status."}, status=400)
@@ -53,7 +53,7 @@ for param in ("from", "to"):
 
 ### Parsing numbers in the body
 
-`settle_split_view` and `settle_individual_transaction_view` accept either `{"complete": true}` or `{"amount": <number or string>}` and parse with `Decimal(str(amount))`. Note that `request.data.get("complete", False)` uses Python truthiness — `"false"` (a non-empty string) would count as true; the frontend always sends a real boolean.
+`settle_split_view` and `settle_individual_transaction_view` accept either `{"complete": true}` or `{"amount": <number or string>}` and parse it with the shared `parse_amount()` helper (`Decimal(str(value))`, rejecting non-numeric, `NaN` and `Infinity` → 400; since `646b8bd`). Note that `request.data.get("complete", False)` uses Python truthiness — `"false"` (a non-empty string) would count as true; the frontend always sends a real boolean.
 
 ## 2. Status-code policy
 
@@ -141,7 +141,7 @@ Notice: `id` means the *transaction* id for expenses (so the UI can link to `/tr
 ## 5. Debug output left in a view
 
 ```python
-# views.py:783-786 — individual_transaction_list
+# views.py:796-799 — individual_transaction_list
 print("INDIVIDUAL TRANSACTION ERRORS:", serializer.errors)
 ```
 

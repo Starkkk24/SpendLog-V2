@@ -42,10 +42,10 @@ A structured look at what SpendLog does well, where the risks are, and what you 
 | S8 | **`backend/.env` points local commands at Supabase** (`USE_SUPABASE=True`) — `migrate`, `test`, shell sessions and experiments touch the remote database | Medium | Verified (code) | Keep local `.env` on SQLite; use a separate Supabase project for development if needed |
 | S9 | **`JWTAuthentication` runs on login/signup** (stale header → 401) | Low (UX) | F7 | `authentication_classes = []` on those views |
 | S10 | **Split endpoints reveal existence** (403 vs 404) | Low | `settle_split_view` | Return 404 for both cases |
-| S11 | **500s from unhandled inputs** leak nothing (with `DEBUG=False`) but indicate missing validation | Low | F2, F3, F4 | Validate and return 400 |
+| S11 | **500s from unhandled inputs** leak nothing (with `DEBUG=False`) but indicate missing validation | Low | F2 (F3, F4 fixed in `646b8bd`) | Validate and return 400 |
 | S12 | **No request size or list size limits** | Low | — | Cap the number of splits in `TransactionSerializer.validate` |
 | S13 | **Bare `except:`** in `LogoutAPI` could hide unexpected failures | Low | views.py:84 | `except TokenError:` |
-| S14 | **Debug `print`** of validation errors to server logs | Low | views.py:783 | Remove or use `logging` |
+| S14 | **Debug `print`** of validation errors to server logs | Low | views.py:796 | Remove or use `logging` |
 | S15 | **No dependency audit in CI** (no CI at all) | Low–Medium | no workflows | `pip-audit`, `npm audit`, Dependabot |
 
 ### A production settings block *(illustrative — not SpendLog code)*

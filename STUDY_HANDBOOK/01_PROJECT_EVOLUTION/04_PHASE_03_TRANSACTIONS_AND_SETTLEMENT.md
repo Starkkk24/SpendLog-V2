@@ -73,7 +73,7 @@ Once money can be partly repaid, editing becomes dangerous. If Meghnaa has alrea
 | Payer's own share | Always editable (its auto-settlement is not "real" settlement) |
 | Payer changes | Old payer becomes a normal participant (auto-settlement removed); new payer gets auto-settled |
 
-The full logic is walked through in [04_BACKEND/07_VALIDATION_AND_SAVE_LIFECYCLE.md](../04_BACKEND/07_VALIDATION_AND_SAVE_LIFECYCLE.md). One rule meant to block changing a settled participant's amount is unreachable code today — see finding F1 in [14_APPENDICES/06_KNOWN_ISSUES_AND_OBSERVATIONS.md](../14_APPENDICES/06_KNOWN_ISSUES_AND_OBSERVATIONS.md).
+The full logic is walked through in [04_BACKEND/07_VALIDATION_AND_SAVE_LIFECYCLE.md](../04_BACKEND/07_VALIDATION_AND_SAVE_LIFECYCLE.md). One rule meant to block changing a settled participant's amount was unreachable code until it was fixed on 2026-12-01 in `646b8bd` (finding F1, see [14_APPENDICES/06_KNOWN_ISSUES_AND_OBSERVATIONS.md](../14_APPENDICES/06_KNOWN_ISSUES_AND_OBSERVATIONS.md)).
 
 ## 4. Pages vs modals
 

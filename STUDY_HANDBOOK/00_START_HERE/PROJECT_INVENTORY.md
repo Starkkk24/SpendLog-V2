@@ -8,6 +8,7 @@
 |---|---|
 | Audited commit | `8e648b9` — "feat: list pending settlements by contact on profile page" (2026-11-02) |
 | Audit date | 2026-11-07 |
+| Last handbook update | 2026-12-01, checked against `646b8bd` — "fix: block split/total mismatches on edit and reject bad amounts" (fixes F1, F3, F4, F18, F20) |
 | Branch | `main` (only branch; remote `origin` → `github.com/Starkkk24/SpendLog-V2`) |
 | Total commits | 61, single author |
 | Method | Every backend file read in full; every frontend service, library, hook, page and layout read; the two large modal components read at function level; git history and key diffs inspected; backend tests run; behaviour probes run against a throwaway in-memory SQLite database |
@@ -86,7 +87,7 @@ SpendLog-V2/
     └── next.config.ts  package.json  tsconfig.json  eslint.config.mjs  postcss.config.mjs  AGENTS.md  CLAUDE.md
 ```
 
-Size (lines, verified with `wc -l`): backend Python ≈ 2,900 lines, of which `views.py` 961, `tests.py` 759, `serializers.py` 550. Frontend TS/TSX ≈ 13,100 lines, of which `CreateTransactionModal.tsx` 2,356, `transactions/[id]/edit/page.tsx` 2,100, `EditTransactionModel.tsx` 1,926.
+Size (lines, verified with `wc -l`): backend Python ≈ 3,070 lines, of which `views.py` 975, `tests.py` 855, `serializers.py` 570 (as of `646b8bd`). Frontend TS/TSX ≈ 13,100 lines, of which `CreateTransactionModal.tsx` 2,356, `transactions/[id]/edit/page.tsx` 2,100, `EditTransactionModel.tsx` 1,926.
 
 ---
 
@@ -98,14 +99,14 @@ Size (lines, verified with `wc -l`): backend Python ≈ 2,900 lines, of which `v
 | App `accounts` | `backend/accounts/` | Owns *both* authentication endpoints and all domain data | Verified (code) |
 | Models | [models.py](../../backend/accounts/models.py) | `Contact`, `Transaction`, `TransactionSplit`, `IndividualTransaction` (+ Django's built-in `User`) | Verified (code) |
 | Serializers | [serializers.py](../../backend/accounts/serializers.py) | `SignupSerializer`, `ContactSerializer`, `TransactionSplitSerializer`, `TransactionSerializer` (custom `validate`/`create`/`update`), `IndividualTransactionSerializer` | Verified (code) |
-| Views | [views.py](../../backend/accounts/views.py) | 3 class-based `APIView`s (`LoginAPI`, `SignupAPI`, `LogoutAPI`), 15 function-based views with `@api_view`, 4 plain helper functions (`get_user_transactions`, `contact_splits`, `contact_ledger`, `ledger_balance`) | Verified (code) |
+| Views | [views.py](../../backend/accounts/views.py) | 3 class-based `APIView`s (`LoginAPI`, `SignupAPI`, `LogoutAPI`), 15 function-based views with `@api_view`, 5 plain helper functions (`get_user_transactions`, `contact_splits`, `contact_ledger`, `ledger_balance`, `parse_amount`; the last was added in `646b8bd`) | Verified (code) |
 | Third-party view | SimpleJWT `TokenRefreshView` | Mounted at `/refresh/` | Verified (code) |
 | Admin | [admin.py](../../backend/accounts/admin.py) | All 4 models registered with `list_display` | Verified (code) |
 | Middleware | settings.py | Only Django/third-party middleware (CORS, Security, WhiteNoise, Session, Common, CSRF, Auth, Messages, Clickjacking). No custom middleware. | Verified (code) |
 | Authentication class | settings.py `REST_FRAMEWORK` | `JWTAuthentication` is the *only* default authentication class | Verified (code) |
 | Permissions | per view | `@permission_classes([IsAuthenticated])` on every domain view; **no global default permission**, so the three auth `APIView`s fall back to DRF's default `AllowAny` | Verified (code) |
 | Signals, managers, custom validators classes | — | None | Verified (code) |
-| Tests | [tests.py](../../backend/accounts/tests.py) | 36 tests in 5 classes; all pass | Verified (run) |
+| Tests | [tests.py](../../backend/accounts/tests.py) | 42 tests in 6 classes; all pass | Verified (run) |
 
 ---
 
@@ -122,7 +123,7 @@ All paths are relative to the backend base URL. All routes live in [backend/back
 | 5 | `refresh/` | POST | SimpleJWT `TokenRefreshView` | none | SimpleJWT's | token blacklist tables | Exchange a refresh token for a new access token |
 | 6 | `logout/` | POST | `LogoutAPI` (APIView) | none (token in body) | — | token blacklist tables | Blacklist the refresh token |
 | 7 | `contacts/` | GET, POST | `contact_list` | JWT | `ContactSerializer` | Contact | List own contacts / create one (`owner=request.user`) |
-| 8 | `contacts/<pk>/` | GET, PATCH, DELETE | `contact_detail` | JWT | `ContactSerializer` | Contact, TransactionSplit | Read / rename / delete; delete refused (400) if the contact appears in any split |
+| 8 | `contacts/<pk>/` | GET, PATCH, DELETE | `contact_detail` | JWT | `ContactSerializer` | Contact, TransactionSplit, IndividualTransaction | Read / rename / delete; delete refused (400) if the contact appears in any split or has any lend/borrow entry |
 | 9 | `transactions/` | GET, POST | `transaction_list` | JWT | `TransactionSerializer` | Transaction, TransactionSplit, User, Contact | List the user's transactions / create one with splits (atomic) |
 | 10 | `transactions/<pk>/` | GET, PATCH, DELETE | `transaction_detail` | JWT | `TransactionSerializer` | same | Read / settlement-aware edit / delete (splits cascade) |
 | 11 | `contacts/<pk>/balance/` | GET `?settled=true\|false` | `balance_view` | JWT | — (dict rows) | Contact, TransactionSplit, Transaction, IndividualTransaction | Net balance with one contact + the rows for the Unsettled or Settled tab |
@@ -294,10 +295,11 @@ Database configuration (Verified (code)): SQLite by default; PostgreSQL when `US
 | `TransactionCreateValidationTests` | 4 | Foreign contacts rejected as payer or participant; own contact accepted; creation costs exactly one extra query per participant |
 | `IndividualTransactionValidationTests` | 4 | Foreign contact rejected by API (404) and by serializer; validation runs with zero queries |
 | `ProfileBalanceTests` | 4 | Per-contact netting and sort by size; settled and cancelled-out contacts hidden; other users excluded; ≤ 3 queries |
+| `DataIntegrityRegressionTests` (added in `646b8bd`) | 6 | Contact with lend/borrow entries cannot be deleted (400, F3); `"abc"`/`"NaN"`/`"Infinity"` settle amounts give 400 on both settle endpoints (F4); negative splits and a zero total are rejected while a payer's ₹0 share is accepted (F20); a settled participant's amount cannot change (F1); the old payer is removed on a payer change (F18). The F1/F18 tests check that the **stored** splits still sum to the total. |
 
-Run result (Verified (run), 2026-11-07, Python 3.14.8, in-memory SQLite): **Ran 36 tests — OK.**
+Run result (Verified (run), 2026-12-01, Python 3.14, SQLite test database, `USE_SUPABASE=False`): **Ran 42 tests — OK.** (Previous run: 2026-11-07, 36 tests — OK.)
 
-Not tested: signup, login, refresh, logout, contact CRUD, split settle/unsettle endpoints, individual settle/unsettle/delete, transaction delete. `makemigrations --check --dry-run` reports **No changes detected** (models and migrations are in sync). `check --deploy` (with `DEBUG=False`) reports 4 warnings: `security.W004` (HSTS), `W008` (SSL redirect), `W012` (session cookie secure), `W016` (CSRF cookie secure). No frontend tests exist. `tsc --noEmit` passes; ESLint reports 8 errors (`no-explicit-any` ×2, `react-hooks/set-state-in-effect` ×4, `no-html-link-for-pages` ×1 on the offline page, 1 in generated `public/sw.js`) and 85 warnings (69 of them in `public/sw.js`).
+Not tested: signup, login, refresh, logout, contact create/rename, successful split settle/unsettle, individual settle/unsettle/delete, transaction delete. (Contact delete and the settle endpoints' bad-input paths are now covered by `DataIntegrityRegressionTests`.) `makemigrations --check --dry-run` reports **No changes detected** (models and migrations are in sync). `check --deploy` (with `DEBUG=False`) reports 4 warnings: `security.W004` (HSTS), `W008` (SSL redirect), `W012` (session cookie secure), `W016` (CSRF cookie secure). No frontend tests exist. `tsc --noEmit` passes; ESLint reports 8 errors (`no-explicit-any` ×2, `react-hooks/set-state-in-effect` ×4, `no-html-link-for-pages` ×1 on the offline page, 1 in generated `public/sw.js`) and 85 warnings (69 of them in `public/sw.js`).
 
 > **Important:** `backend/.env` currently sets `USE_SUPABASE=True`. Running `python manage.py test` with that file in place makes Django create a `test_<name>` database on the Supabase server. The audit ran tests with `USE_SUPABASE=False` exported in the shell (python-dotenv does not override variables that are already set). See [12_TESTING_AND_DEBUGGING/04_TEST_DATABASE_AND_ISOLATION.md](../12_TESTING_AND_DEBUGGING/04_TEST_DATABASE_AND_ISOLATION.md).
 
@@ -324,11 +326,11 @@ There is **no request-timing middleware, no SQL logging configuration, no django
 ## 12. Confirmed features
 
 1. Signup, login, logout (refresh-token blacklisting), silent token refresh.
-2. Contacts: create, list, search, sort A→Z/Z→A, rename, delete (blocked when the contact is in a split).
+2. Contacts: create, list, search, sort A→Z/Z→A, rename, delete (blocked when the contact is in a split or has a lend/borrow entry).
 3. Group expense transactions: one payer (you or a contact), many participants, equal / amount / percentage split modes in the UI, calculator-style amount entry, inline contact creation.
 4. Transaction list grouped by day with search (note, amount, names, "you") and four sort orders.
 5. Transaction detail with settlement progress; settle partially, settle completely, unsettle.
-6. Settlement-aware transaction editing (total and payer lock after real settlement; settled participants cannot be removed).
+6. Settlement-aware transaction editing (total and payer lock after real settlement; settled participants cannot be removed and their amounts cannot change; positive total and non-negative shares required).
 7. Transaction delete (splits cascade).
 8. Individual lend/borrow entries per contact: create, settle (partial/complete), unsettle, delete (only if unsettled).
 9. Per-contact balance and ledger with Unsettled / Settled tabs, search, sort.
@@ -341,14 +343,14 @@ There is **no request-timing middleware, no SQL logging configuration, no django
 
 ## 13. Missing, unclear or risky areas (verified findings)
 
-These are observations, not changes. Nothing in the application was modified. Each item is explained in [14_APPENDICES/06_KNOWN_ISSUES_AND_OBSERVATIONS.md](../14_APPENDICES/06_KNOWN_ISSUES_AND_OBSERVATIONS.md).
+These were recorded as observations during the audit. Items fixed since then are marked **✅ Fixed in `<hash>`** and kept for study. Each item is explained in [14_APPENDICES/06_KNOWN_ISSUES_AND_OBSERVATIONS.md](../14_APPENDICES/06_KNOWN_ISSUES_AND_OBSERVATIONS.md).
 
 | # | Finding | Evidence |
 |---|---|---|
-| F1 | Editing the amount of an already-settled non-payer participant is silently ignored, so stored split amounts can stop adding up to the total (probe: total 30, stored splits 25). The UI prevents this; the API does not. Cause: unreachable `raise` at [serializers.py:374-381](../../backend/accounts/serializers.py#L374-L381). | Verified (run) |
+| F1 | *Was:* editing the amount of an already-settled non-payer participant was silently ignored, so stored split amounts could stop adding up to the total (probe: total 30, stored splits 25). Cause: an unreachable `raise`. *Now:* 400 "Amount for an already-settled participant cannot be changed."; the payer's amount stays editable ([serializers.py:368-395](../../backend/accounts/serializers.py#L368-L395)). | ✅ Fixed in `646b8bd` — Verified (run) |
 | F2 | Creating a second contact with the same name returns **500** (database `IntegrityError`) instead of 400 — the serializer skips the unique check because `owner` is read-only. | Verified (run) |
-| F3 | Deleting a contact that has individual lend/borrow entries but no splits returns **500** (`ProtectedError`). The view only checks splits. | Verified (run) |
-| F4 | A non-numeric settle amount (e.g. `"abc"`) returns **500**: `Decimal("abc")` raises `decimal.InvalidOperation`, which the `except (ValueError, TypeError)` does not catch. | Verified (run) |
+| F3 | *Was:* deleting a contact that had lend/borrow entries but no splits returned **500** (`ProtectedError`). *Now:* 400 with the same message as the split case. | ✅ Fixed in `646b8bd` — Verified (run) |
+| F4 | *Was:* a non-numeric settle amount (e.g. `"abc"`) returned **500** (`decimal.InvalidOperation`). *Now:* the shared `parse_amount()` helper returns 400 for non-numeric, `NaN` and `Infinity` amounts. | ✅ Fixed in `646b8bd` — Verified (run) |
 | F5 | Signup does not run Django's password validators (`"1"` is accepted), and DRF trims leading/trailing spaces from passwords at signup while login does not. | Verified (run) |
 | F6 | Deleting a transaction that has settlement activity is allowed (204). The UI asks for confirmation only. | Verified (run) |
 | F7 | A login request sent while a stale access token is in `localStorage` gets 401 from `JWTAuthentication` (even though login is `AllowAny`); the interceptor's refresh-and-retry usually hides this. | Verified (run) |
@@ -362,8 +364,9 @@ These are observations, not changes. Nothing in the application was modified. Ea
 | F15 | `public/sw.js` is a generated build artifact but is committed, which is why it appears in many commits and in ESLint output. | Verified (git) |
 | F16 | Git history contains the original development `SECRET_KEY` from `startproject`, hard-coded in `settings.py` until commit `7ead30f` (2026-04-29) moved it to `.env`. Treat that value as public; production must use a different key. | Verified (git) — value deliberately not reproduced |
 | F17 | Amounts use two JSON formats: model `DecimalField`s serialize as strings (`"30.00"`), while computed `Decimal`s (method fields, balance/statement/profile dicts) serialize as floats (`10.0`), and an empty sum is the integer `0`. | Verified (run) — real rendered JSON |
-| F18 | Changing the payer while also removing the *old* payer from the splits leaves the old payer's auto-settled split in place (it is skipped by the removal step because its `settled_amount > 0`). Probe: total 20, stored splits you 10/10 + alice 20/20 = 30. The edit modal makes this reachable from the UI: after a payer change, `isLocked()` is false for the old payer and its remove button is shown. | Verified (run) for the API; UI path Verified (code) |
+| F18 | *Was:* changing the payer while also removing the *old* payer from the splits left the old payer's auto-settled split in place (probe: total 20, stored splits 30). Reachable from the edit modal. *Now:* the old payer's split is deleted. | ✅ Fixed in `646b8bd` — Verified (run) for the API; UI path Verified (code) |
 | F19 | A wrong password at login returns 401; the Axios response interceptor treats it as an expired session and, with no refresh token stored, clears storage and sets `window.location.href = "/login"`, reloading the login page. The error toast and the typed username are most likely lost. | Verified (code); browser effect inferred |
+| F20 | *Was:* a transaction with a negative split (you 150 / alice −50, total 100) or a total ≤ 0 was accepted (201). Found 2026-12-01. *Now:* 400; zero shares remain allowed. | ✅ Fixed in `646b8bd` — Verified (run) |
 
 ---
 

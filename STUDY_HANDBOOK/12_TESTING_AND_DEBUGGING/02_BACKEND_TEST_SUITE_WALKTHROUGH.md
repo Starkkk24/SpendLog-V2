@@ -1,6 +1,6 @@
 # 02 — Backend Test Suite Walkthrough
 
-> **Module:** 12 Testing & Debugging · **Source:** [backend/accounts/tests.py](../../backend/accounts/tests.py) (759 lines, 36 tests) · **Last run:** 2026-11-07 — `Ran 36 tests in 26.6s — OK` (Verified (run))
+> **Module:** 12 Testing & Debugging · **Source:** [backend/accounts/tests.py](../../backend/accounts/tests.py) (855 lines, 42 tests) · **Last run:** 2026-12-01 — `Ran 42 tests in 30.4s — OK` (Verified (run); previous run 2026-11-07, 36 tests)
 
 ---
 
@@ -17,7 +17,7 @@ USE_SUPABASE=False python manage.py test accounts.tests.ContactBalanceTests.test
 
 > **Always prefix `USE_SUPABASE=False`** while `backend/.env` says `USE_SUPABASE=True`. Without it, Django creates the test database on the Supabase server. Why this works: `load_dotenv()` does not override variables already set in the shell. (PowerShell: `$env:USE_SUPABASE="False"; python manage.py test accounts`.)
 
-## 2. The five test classes
+## 2. The six test classes
 
 ### `TransactionQueryCountTests` (5 tests) — [tests.py:14](../../backend/accounts/tests.py#L14)
 
@@ -59,6 +59,29 @@ Foreign contact → 404 via the API and an error via the serializer directly (`A
 
 Per-contact netting and sorting by size; settled and cancelled-out contacts excluded; other users excluded; ≤ 3 queries.
 
+### `DataIntegrityRegressionTests` (6 tests) — [tests.py:762](../../backend/accounts/tests.py#L762)
+
+Added in `646b8bd`. A **regression test** pins a bug that was found and fixed, so it cannot quietly come back. Each test here was written against a real bug that either crashed the server (500) or saved splits that no longer added up to the transaction total.
+
+Helpers:
+
+| Helper | What it does |
+|---|---|
+| `create(splits, total="100", payer_user=True)` | POSTs `/transactions/` through the real API, so `validate()` and `create()` both run |
+| `me(amount)` / `alice_split(amount)` | Build one split dict, so a test reads like the scenario: `[self.me("50"), self.alice_split("50")]` |
+| `assert_splits_match_total(transaction_id)` | Re-reads the transaction **from the database** and asserts `Σ split.amount == total_amount` |
+
+| Test | Finding | Proves |
+|---|---|---|
+| `test_delete_contact_with_individual_transaction_returns_400` | F3 | 400 (not 500), and the contact still exists |
+| `test_settle_with_non_numeric_amount_returns_400` | F4 | `"abc"`, `"NaN"`, `"Infinity"` → 400 on **both** settle endpoints (loops over the bad values, `assertEqual(..., bad)` names the failing one) |
+| `test_negative_split_and_non_positive_total_rejected` | F20 | you 150 / alice −50 → 400; total 0 → 400 |
+| `test_payer_may_have_zero_share` | F20 | you 0 / alice 100 → 201. This guards the fix from being *too* strict |
+| `test_settled_participant_amount_cannot_change` | F1 | alice settles 20 of 50; PATCH alice 50 → 30 → 400, and the stored splits still sum to the total |
+| `test_old_payer_removed_on_payer_change` | F18 | payer → alice with only alice in the splits → 200, exactly one split, stored sum matches |
+
+Why `assert_splits_match_total` matters: both F1 and F18 returned **200 with a normal-looking response**. A test that only checked the status code would have passed *against the buggy code*. The bug lived in the database rows, so the assertion has to look there.
+
 ## 3. Patterns worth copying
 
 | Pattern | Where |
@@ -68,6 +91,9 @@ Per-contact netting and sorting by size; settled and cancelled-out contacts excl
 | Small-vs-large comparisons for query counts | every `*_query_count_*` test |
 | Comparing a foreign-object response with a non-existent-object response | `test_other_users_contact_returns_404_without_data` |
 | Asserting nothing was written after a rejection | `assertFalse(Transaction.objects.exists())` |
+| Checking stored rows, not just the response | `assert_splits_match_total()` in `DataIntegrityRegressionTests` |
+| One test, several bad inputs, with the input named on failure | `for bad in (...): self.assertEqual(r.status_code, 400, bad)` |
+| Testing the *allowed* edge next to the rejected one | `test_payer_may_have_zero_share` beside the negative-split test |
 | Calling a serializer directly with a fake request | `serializer_for()` |
 
 ## 4. Coverage gaps
@@ -75,9 +101,9 @@ Per-contact netting and sorting by size; settled and cancelled-out contacts excl
 | Area | Untested |
 |---|---|
 | Auth | signup, login, refresh, logout, blacklisting, `protected_view` |
-| Contacts | list, create, rename, delete (including F2/F3) |
-| Transactions | delete; settlement locks in `update()` (and F1/F18) |
-| Settlement | `settle_split_view`, `unsettle_split_view`, individual settle/unsettle/delete (including F4) |
+| Contacts | list, create, rename, successful delete, duplicate name (F2). Delete-refused-with-lend/borrow (F3) **is** covered |
+| Transactions | delete; total and payer locks in `update()`. Settled-participant lock (F1) and old-payer removal (F18) **are** covered |
+| Settlement | successful settle/unsettle on both endpoints; individual delete. Bad settle amounts (F4) **are** covered |
 | Authorization | user B reading/patching/deleting user A's transaction |
 | JSON rendering | number formats (F17) |
 | Frontend | everything |

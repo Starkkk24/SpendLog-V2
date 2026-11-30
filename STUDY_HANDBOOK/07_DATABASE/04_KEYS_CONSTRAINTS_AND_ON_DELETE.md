@@ -60,11 +60,12 @@ CREATE INDEX "accounts_individualtransaction_contact_id_1cc7ed03" ON "accounts_i
 
 How Django implements it: before deleting, the ORM's *collector* walks every relationship pointing at the object. For `CASCADE` it schedules the children for deletion too; for `PROTECT` it raises `django.db.models.ProtectedError` and deletes nothing.
 
-### How SpendLog's API uses (and misses) `PROTECT`
+### How SpendLog's API uses `PROTECT`
 
 ```python
-# contact_detail DELETE
-if TransactionSplit.objects.filter(contact=contact).exists():
+# contact_detail DELETE (views.py:125-140)
+if (TransactionSplit.objects.filter(contact=contact).exists()
+        or IndividualTransaction.objects.filter(contact=contact).exists()):
     return Response({"error": "This contact cannot be deleted because they are part of existing transactions."}, status=400)
 contact.delete()
 ```
@@ -74,9 +75,9 @@ contact.delete()
 | nothing | passes | succeeds | 204 |
 | splits | **fails** | — | 400 with message |
 | paid a transaction | fails (payers always have a split) | — | 400 |
-| only individual entries | passes | `ProtectedError` | **500** (F3, Verified (run)) |
+| only individual entries | **fails** | — | 400 (since `646b8bd`; before that the check passed, `delete()` raised `ProtectedError` and the response was **500**, finding F3) |
 
-A robust version catches the exception itself:
+The pre-check now mirrors every `PROTECT` foreign key that points at `Contact`. An alternative that can never fall out of step with the models is to catch the exception itself:
 
 > *Illustrative example — not SpendLog code.*
 > ```python
@@ -98,9 +99,9 @@ A robust version catches the exception itself:
 | Exactly one payer | `(payer_user_id IS NULL) <> (payer_contact_id IS NULL)` | `CheckConstraint(condition=Q(payer_user__isnull=True) ^ Q(payer_contact__isnull=True), …)` |
 | Exactly one participant | same for splits | same idea |
 | Non-negative settlement, not above amount | `0 <= settled_amount <= amount` | `CheckConstraint(condition=Q(settled_amount__gte=0) & Q(settled_amount__lte=F("amount")), …)` |
-| Positive amounts | `amount > 0` | `CheckConstraint(condition=Q(amount__gt=0), …)` |
+| Positive amounts | `total_amount > 0`; split `amount >= 0` | `CheckConstraint(condition=Q(total_amount__gt=0), …)`, `CheckConstraint(condition=Q(amount__gte=0), …)`. Since `646b8bd` the serializer enforces exactly these rules (F20); a constraint would also cover the admin and direct ORM writes. |
 
-*Illustrative suggestions.* (In Django 5.1+ the keyword is `condition=`; older versions use `check=`.) Database constraints catch bugs that slip past application code — for example F1 and F18 would still be possible (they break a *sum* across rows, which a row-level check cannot express), but a bad direct write through the admin would be blocked.
+*Illustrative suggestions.* (In Django 5.1+ the keyword is `condition=`; older versions use `check=`.) Database constraints catch bugs that slip past application code. For example, F1 and F18 (both fixed in application code in `646b8bd`) would still have been possible (they break a *sum* across rows, which a row-level check cannot express), but a bad direct write through the admin would be blocked.
 
 ## 6. The "exclusive arc" trade-off
 

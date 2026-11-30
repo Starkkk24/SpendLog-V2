@@ -59,7 +59,7 @@ flowchart LR
     F --> R
 ```
 
-Sign convention, fixed in `contact_ledger` ([views.py:251-336](../../backend/accounts/views.py#L251-L336)): **positive = the contact owes you; negative = you owe the contact.** Expenses: `+split.amount` if you paid, `−split.amount` if the contact paid. Individual: `+amount` for lend, `−amount` for borrow.
+Sign convention, fixed in `contact_ledger` ([views.py:254-339](../../backend/accounts/views.py#L254-L339)): **positive = the contact owes you; negative = you owe the contact.** Expenses: `+split.amount` if you paid, `−split.amount` if the contact paid. Individual: `+amount` for lend, `−amount` for borrow.
 
 ## 4. How one write ripples through the cache
 
@@ -110,8 +110,9 @@ flowchart TD
 | Only own contacts | Only own contacts are listed | `owner_id != user.id` → 400 |
 | Settle ≤ remaining | Sheet shows remaining; not enforced in input | `amount > remaining_amount` → 400 |
 | Total/payer locked after settlement | Inputs disabled (`hasRealSettlement`) | `update()` → 400 |
-| Settled participant amount locked | `readOnly` input | **Not enforced** (F1) |
-| Contact delete blocked when used | Error dialog shows backend message | 400 if in splits; 500 if only in individual entries (F3) |
+| Settled participant amount locked | `readOnly` input | `update()` → 400 (since `646b8bd`; F1) |
+| Contact delete blocked when used | Error dialog shows backend message | 400 if in splits or individual entries (since `646b8bd`; F3) |
+| Total > 0, no negative shares | Keypad and toasts | `validate()` → 400 (since `646b8bd`; F20) |
 | Individual delete only if unsettled | Delete button only when `settled_amount === 0` | 400 |
 
 ## Related chapters

@@ -1,6 +1,6 @@
 # 06 — Serializers
 
-> **Module:** 04 Backend · **Source file:** [backend/accounts/serializers.py](../../backend/accounts/serializers.py) (550 lines) · **Read time:** 50 minutes
+> **Module:** 04 Backend · **Source file:** [backend/accounts/serializers.py](../../backend/accounts/serializers.py) (570 lines) · **Read time:** 50 minutes
 
 Serializers are the heart of SpendLog's backend rules. This chapter builds the idea from zero, then walks through all five serializers. The large `validate()` / `create()` / `update()` methods of `TransactionSerializer` get their own chapter: [07_VALIDATION_AND_SAVE_LIFECYCLE.md](07_VALIDATION_AND_SAVE_LIFECYCLE.md).
 
@@ -237,7 +237,7 @@ class TransactionSerializer(serializers.ModelSerializer):
 ## 8. `IndividualTransactionSerializer`
 
 ```python
-# serializers.py:492-550
+# serializers.py:512-570
 class IndividualTransactionSerializer(serializers.ModelSerializer):
     contact_name = serializers.CharField(source="contact.name", read_only=True)
     settled_amount = serializers.DecimalField(max_digits=10, decimal_places=2, read_only=True)

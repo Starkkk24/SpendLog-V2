@@ -30,7 +30,7 @@ And most chapters end by answering **connection questions**:
 ## 3. Conventions
 
 ### Code links
-Links like [views.py:156](../../backend/accounts/views.py#L156) open the real file. The `#L156` part jumps to that line when the repo is viewed on GitHub or in VS Code's Markdown preview. Line numbers are correct for commit `8e648b9`; they drift as code changes.
+Links like [views.py:159](../../backend/accounts/views.py#L159) open the real file. The `#L156` part jumps to that line when the repo is viewed on GitHub or in VS Code's Markdown preview. Line numbers are correct for commit `8e648b9`; they drift as code changes.
 
 ### Code excerpts
 Excerpts are copied from SpendLog. Short ones are verbatim; longer ones may be **reformatted** (line breaks joined, numbered `# (1)` comments added) or **condensed** (unrelated lines dropped), and say so in their header comment. The logic is never changed. When code is *not* from SpendLog it is introduced with:

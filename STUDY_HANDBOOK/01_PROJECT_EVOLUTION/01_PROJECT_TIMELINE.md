@@ -130,6 +130,8 @@ timeline
 | 2026-11-02 | `cd0a08b` | fix: allow logout when API is unreachable and end session on any 4xx refresh | 6 |
 | 2026-11-02 | `2919a9e` | feat: share contact statement as a PNG image | 6 |
 | 2026-11-02 | `8e648b9` | feat: list pending settlements by contact on profile page | 6 |
+| 2026-11-11 | `d51e123` | docs: add SpendLog study handbook | — (after the audit) |
+| 2026-12-01 | `646b8bd` | fix: block split/total mismatches on edit and reject bad amounts | — (after the audit; fixes F1, F3, F4, F18, F20, see [Phase 6 §6](07_PHASE_06_SHARING_AND_SESSION_HARDENING.md#6-after-the-audit-data-integrity-fixes-646b8bd)) |
 
 ## 4. Recurring patterns in the history
 
@@ -139,6 +141,7 @@ timeline
 | **Features were made "settlement-aware" after settlement existed** | `5f533bd` (edit locks), `527acd0` (contact delete protection), `ccef783` (individual delete protection) | Adding a new state (money already repaid) forces you to revisit every write path. |
 | **LAN testing on a phone shaped the code** | `c020024`, `a719bb7`, LAN IPs in `ALLOWED_HOSTS`, `CORS_ALLOWED_ORIGINS`, `allowedDevOrigins`; the clipboard fallback in `ShareStatementSheet` comments | Mobile-first apps need real-device testing; it surfaces CORS, host and HTTPS-only API issues early. |
 | **Tests were added to protect performance, not features** | `16b79a8` adds 539 test lines whose names are mostly `*_query_count_*` | Regression tests for query counts stop N+1 problems from silently coming back. |
+| **Audit findings became regression tests** | `646b8bd` adds `DataIntegrityRegressionTests` (6 tests) alongside the fixes for F1, F3, F4, F18, F20 | Each fixed bug gets a test that fails on the old code, so the fix cannot be silently undone. |
 | **Frontend robustness came from production experience** *(inferred)* | `67599a7` keeps the session on 5xx/network refresh failures; `cd0a08b` lets logout work when the API is down. The code comment mentions "a cold start". | A free-tier backend that sleeps produces 5xx/timeouts; logging users out on those is wrong. See [05_AUTHENTICATION_AND_SECURITY/05_TOKEN_LIFECYCLE_REFRESH_AND_LOGOUT.md](../05_AUTHENTICATION_AND_SECURITY/05_TOKEN_LIFECYCLE_REFRESH_AND_LOGOUT.md). |
 | **Generated and local files were committed, then cleaned up** | `cfdd208` committed `__pycache__` and `db.sqlite3`; `d92e12d`/`e2f2e0a` removed them. `public/sw.js` is still committed. | A `.gitignore` belongs in the first commit. |
 

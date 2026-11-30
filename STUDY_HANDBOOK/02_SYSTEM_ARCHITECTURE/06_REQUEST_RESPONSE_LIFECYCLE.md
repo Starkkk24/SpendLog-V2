@@ -64,8 +64,8 @@ sequenceDiagram
 | 8 | Middleware | `CorsMiddleware` recognises the origin; `CommonMiddleware` validates the `Host` header against `ALLOWED_HOSTS`. | [settings.py:74-91](../../backend/backend/settings.py#L74-L91) |
 | 9 | URL | `path("transactions/<int:pk>/", transaction_detail)` matches; `"12"` is converted to the integer `12` and passed as `pk`. | [urls.py:34](../../backend/backend/urls.py#L34) |
 | 10–11 | Authentication | DRF calls `JWTAuthentication`: split the header, verify the signature with `SECRET_KEY`, check `exp`, load the user by the `user_id` claim. | settings `REST_FRAMEWORK` |
-| 12 | Permission | `IsAuthenticated` passes because `request.user` is a real user. | [views.py:195-197](../../backend/accounts/views.py#L195-L197) |
-| 13–14 | ORM | The transaction is looked up **inside the user's own transactions**, so another user's id gives 404, not someone else's data. | [views.py:199-202](../../backend/accounts/views.py#L199-L202) |
+| 12 | Permission | `IsAuthenticated` passes because `request.user` is a real user. | [views.py:198-200](../../backend/accounts/views.py#L198-L200) |
+| 13–14 | ORM | The transaction is looked up **inside the user's own transactions**, so another user's id gives 404, not someone else's data. | [views.py:202-205](../../backend/accounts/views.py#L202-L205) |
 | 15–16 | Serializer | Converts the model and its prefetched splits into plain Python types; adds computed fields. | [serializers.py:81-116](../../backend/accounts/serializers.py#L81-L116) |
 | 17 | Response | DRF's JSON renderer encodes it. Model `DecimalField`s become **strings** (`"150.00"`), computed `Decimal`s (like `remaining_amount`) become **numbers** (`10.0`), datetimes become ISO strings. See [07_DATA_FLOW_ARCHITECTURE.md §1](07_DATA_FLOW_ARCHITECTURE.md#1-one-amounts-journey-450-split-three-ways). | — |
 | 18–20 | Back up | Axios resolves; the service returns `response.data`; TanStack stores it under the key and re-renders the page. | — |
@@ -183,7 +183,7 @@ Full explanation: [05_AUTHENTICATION_AND_SECURITY/05_TOKEN_LIFECYCLE_REFRESH_AND
 | 403 Forbidden | Manual check | Settling/unsettling a split you are not a party to |
 | 404 Not Found | `get_object_or_404`, manual `DoesNotExist` handling, URL resolver | Unknown id **or someone else's** id |
 | 405 Method Not Allowed | `@api_view` / `APIView` | e.g. `PUT /contacts/1/` (only GET, PATCH, DELETE allowed) |
-| 500 Server Error | Uncaught exception | See findings F2–F4 (duplicate contact name, protected delete, bad decimal) |
+| 500 Server Error | Uncaught exception | See finding F2 (duplicate contact name). F3 (protected delete) and F4 (bad decimal) were fixed in `646b8bd` |
 
 ## Related chapters
 - [07_DATA_FLOW_ARCHITECTURE.md](07_DATA_FLOW_ARCHITECTURE.md) — how the data changes shape along the way

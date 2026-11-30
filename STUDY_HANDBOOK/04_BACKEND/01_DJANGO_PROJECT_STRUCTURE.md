@@ -23,7 +23,7 @@ backend/
     ├── serializers.py      ← JSON ⇄ Python, validation
     ├── views.py            ← request handlers
     ├── admin.py            ← admin screens
-    ├── tests.py            ← 36 tests
+    ├── tests.py            ← 42 tests
     └── migrations/         ← schema history 0001–0007
 ```
 
@@ -109,7 +109,7 @@ Small gaps worth knowing: `TransactionSplitAdmin` does not show `user` or `settl
 > **Watch out:** each `list_display` foreign-key column triggers a query per row unless `list_select_related` is set — the admin has its own N+1 problem. Fine at SpendLog's data size.
 
 ### `accounts/tests.py`
-36 tests. See [12_TESTING_AND_DEBUGGING/02_BACKEND_TEST_SUITE_WALKTHROUGH.md](../12_TESTING_AND_DEBUGGING/02_BACKEND_TEST_SUITE_WALKTHROUGH.md).
+42 tests in 6 classes. See [12_TESTING_AND_DEBUGGING/02_BACKEND_TEST_SUITE_WALKTHROUGH.md](../12_TESTING_AND_DEBUGGING/02_BACKEND_TEST_SUITE_WALKTHROUGH.md).
 
 ### `accounts/migrations/`
 Schema history. See [07_DATABASE/06_MIGRATIONS.md](../07_DATABASE/06_MIGRATIONS.md).

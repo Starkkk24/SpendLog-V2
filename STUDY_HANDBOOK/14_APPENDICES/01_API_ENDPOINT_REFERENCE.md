@@ -76,7 +76,7 @@
 |---|---|---|---|
 | GET | — | 200 contact | 404 `{"detail": "No Contact matches the given query."}` |
 | PATCH | `{"name": "…"}` | 200 contact | 400 field errors; 500 duplicate (F2) |
-| DELETE | — | 204 | 400 `{"error": "This contact cannot be deleted because they are part of existing transactions."}`; 500 if only lend/borrow entries exist (F3) |
+| DELETE | — | 204 | 400 `{"error": "This contact cannot be deleted because they are part of existing transactions."}` when the contact is in any split **or** has any lend/borrow entry (the latter returned 500 before `646b8bd`, F3) |
 
 ## Transactions
 
@@ -122,7 +122,7 @@ Other `validate()` messages: "Exactly one of payer_user or payer_contact must be
 ```
 | Method | Notes |
 |---|---|
-| PATCH | Partial; same validation; settlement locks raise 400 with **string** values ✔: `{"total_amount": "The transaction total cannot be changed after settlement activity."}`, `{"payer": "The payer cannot be changed after settlement activity."}`, `{"splits": "A participant with settlement activity cannot be removed."}`, `{"splits": "The new payer must appear in the splits."}`. Returns 200 + full transaction |
+| PATCH | Partial; same validation; settlement locks raise 400 with **string** values ✔: `{"total_amount": "The transaction total cannot be changed after settlement activity."}`, `{"payer": "The payer cannot be changed after settlement activity."}`, `{"splits": "A participant with settlement activity cannot be removed."}`, `{"splits": "The new payer must appear in the splits."}`, `{"splits": "Amount for an already-settled participant cannot be changed. Participant: …, existing amount: …, incoming amount: …"}` (since `646b8bd`). Returns 200 + full transaction |
 | DELETE | 204; splits cascade; allowed even after settlement (F6) |
 
 ## Balances, statements, profile
@@ -174,7 +174,7 @@ Other `validate()` messages: "Exactly one of payer_user or payer_contact must be
 {"message": "Split settled successfully.", "split_id": 7, "amount": 150.0, "settled_amount": 150.0,
  "remaining_amount": 0.0, "settled": true}
 ```
-Errors: 404 `{"error": "Split not found."}` · 403 `{"error": "You are not authorized to settle this split."}` · 400 "This split is already fully settled." / "Settlement amount is required." / "Invalid settlement amount." / "Settlement amount must be greater than zero." / "Settlement amount cannot exceed the remaining amount." · 500 for non-numeric strings (F4).
+Errors: 404 `{"error": "Split not found."}` · 403 `{"error": "You are not authorized to settle this split."}` · 400 "This split is already fully settled." / "Settlement amount is required." / "Invalid settlement amount." / "Settlement amount must be greater than zero." / "Settlement amount cannot exceed the remaining amount." (also for non-numeric strings, `"NaN"` and `"Infinity"`, which returned 500 before `646b8bd`, F4).
 
 ### `POST /transaction-splits/<split_id>/unsettle/` · Auth: JWT + party check
 200 `{"message": "Split unsettled successfully.", "split_id": …, "amount": …, "settled_amount": 0, "remaining_amount": …, "settled": false}`

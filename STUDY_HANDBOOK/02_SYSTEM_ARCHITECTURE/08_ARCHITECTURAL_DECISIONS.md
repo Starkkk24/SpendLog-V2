@@ -49,7 +49,7 @@ Each record states **what** was decided (verified in code), **why** (known if a 
 - **Reconsider if:** you need an audit trail — a `Settlement` table (amount, date, split) whose sum is the settled amount.
 
 ### ADR-08 · The payer's own share is auto-settled
-- **Decision:** on create, the payer's split gets `settled_amount = amount` ([serializers.py:242-255](../../backend/accounts/serializers.py#L242-L255)).
+- **Decision:** on create, the payer's split gets `settled_amount = amount` ([serializers.py:253-266](../../backend/accounts/serializers.py#L253-L266)).
 - **Why (inferred):** the payer does not owe themselves; marking their share settled makes "remaining" sums mean "what others still owe".
 - **Trade-offs:** settlement on the payer's split is "not real", which `update()` and the edit modal must special-case (`real_settlement_exists`, `hasRealSettlement`).
 

@@ -12,6 +12,16 @@
 4. Log each session at the bottom (date, what you covered, what was confusing).
 5. When you return after a long break, start with **[Section 4 — Coming back after time away](#4-coming-back-after-time-away)**.
 
+### My learning approach: the Journey of Data (set 2026-12-01)
+
+I learn the full stack by following **one piece of data** through SpendLog, in this order:
+
+1. **Data travel first.** Where the data starts (a form in the UI), every hop it makes, and where it ends (a database row), plus the return trip back to the screen.
+2. **The standard layout around it.** Which conventional file does each hop: `services/` and `lib/api.ts` on the frontend; `urls.py`, `views.py`, `serializers.py` and `models.py` on the backend; migrations for the database.
+3. **The jumps between layers.** How the data changes shape at each boundary: form state → JSON → Python dict → validated data → model → SQL row, and back.
+
+Chapters that follow this path: [02_SYSTEM_ARCHITECTURE/07_DATA_FLOW_ARCHITECTURE.md](../02_SYSTEM_ARCHITECTURE/07_DATA_FLOW_ARCHITECTURE.md), [02_SYSTEM_ARCHITECTURE/06_REQUEST_RESPONSE_LIFECYCLE.md](../02_SYSTEM_ARCHITECTURE/06_REQUEST_RESPONSE_LIFECYCLE.md), [02_SYSTEM_ARCHITECTURE/05_FRONTEND_BACKEND_CONNECTION.md](../02_SYSTEM_ARCHITECTURE/05_FRONTEND_BACKEND_CONNECTION.md), and the "Data transformation" section of every [feature walkthrough](../09_FEATURE_WALKTHROUGHS/README.md).
+
 **Confidence scale**
 
 | Score | Meaning |
@@ -70,8 +80,10 @@ Update the "Score" and "Last reviewed" columns as you go.
 - [ ] Why `serializer.save(owner=request.user)` is used for contacts instead of trusting the client.
 - [ ] What `SerializerMethodField` is and why `payer_contact_name` uses it.
 - [ ] Why `TransactionSerializer` needs `context={"request": request}`.
-- [ ] The seven validation rules for a transaction (exactly one payer, …, split total).
+- [ ] The validation rules for a transaction (total > 0, exactly one payer, no negative shares, …, split total). See [07_VALIDATION_AND_SAVE_LIFECYCLE.md §2](../04_BACKEND/07_VALIDATION_AND_SAVE_LIFECYCLE.md).
 - [ ] How `update()` decides whether the total or payer is locked.
+- [ ] Why the payer's split is skipped by the "settled participant" lock, and what bug F1 was (unreachable code after a `raise`).
+- [ ] Why `except (ValueError, TypeError)` was not enough for `Decimal("abc")`, and why `parse_amount` also checks `is_finite()`.
 
 ### 2.4 Database and ORM
 - [ ] Draw the ER diagram from memory (five tables, their foreign keys).
@@ -133,14 +145,14 @@ These prove understanding better than reading. Tick each one when done.
 | # | Milestone | Where to start | Done |
 |---|---|---|---|
 | M1 | Run backend and frontend locally and log in | [14_APPENDICES/03_COMMAND_REFERENCE.md](../14_APPENDICES/03_COMMAND_REFERENCE.md) | [ ] |
-| M2 | Run the 36 backend tests safely | [12_TESTING_AND_DEBUGGING/02_BACKEND_TEST_SUITE_WALKTHROUGH.md](../12_TESTING_AND_DEBUGGING/02_BACKEND_TEST_SUITE_WALKTHROUGH.md) | [ ] |
+| M2 | Run the 42 backend tests safely | [12_TESTING_AND_DEBUGGING/02_BACKEND_TEST_SUITE_WALKTHROUGH.md](../12_TESTING_AND_DEBUGGING/02_BACKEND_TEST_SUITE_WALKTHROUGH.md) | [ ] |
 | M3 | Call `/login/` and `/contacts/` by hand with curl or Postman | [12_TESTING_AND_DEBUGGING/03_API_TESTING_MANUALLY.md](../12_TESTING_AND_DEBUGGING/03_API_TESTING_MANUALLY.md) | [ ] |
 | M4 | Decode one of your own access tokens and read its payload | [05_AUTHENTICATION_AND_SECURITY/03_JWT_FUNDAMENTALS.md](../05_AUTHENTICATION_AND_SECURITY/03_JWT_FUNDAMENTALS.md) | [ ] |
 | M5 | Watch a token refresh happen in the browser's Network tab | [06_FRONTEND/05_AXIOS_CLIENT_AND_INTERCEPTORS.md](../06_FRONTEND/05_AXIOS_CLIENT_AND_INTERCEPTORS.md) | [ ] |
 | M6 | Use TanStack Query Devtools to watch a key go stale and refetch | [06_FRONTEND/06_TANSTACK_QUERY_AND_CACHE.md](../06_FRONTEND/06_TANSTACK_QUERY_AND_CACHE.md) | [ ] |
 | M7 | Reproduce the N+1 problem by removing `prefetch_related` in a scratch branch and watching the test fail | [10_OPTIMIZATION_AND_PERFORMANCE/08_OPTIMIZATION_V1_CASE_STUDY.md](../10_OPTIMIZATION_AND_PERFORMANCE/08_OPTIMIZATION_V1_CASE_STUDY.md) | [ ] |
 | M8 | Write one new backend test (suggested: signup rejects mismatched passwords) | [12_TESTING_AND_DEBUGGING/02_BACKEND_TEST_SUITE_WALKTHROUGH.md](../12_TESTING_AND_DEBUGGING/02_BACKEND_TEST_SUITE_WALKTHROUGH.md) | [ ] |
-| M9 | Fix one item from the known-issues list in a branch, with a test | [14_APPENDICES/06_KNOWN_ISSUES_AND_OBSERVATIONS.md](../14_APPENDICES/06_KNOWN_ISSUES_AND_OBSERVATIONS.md) | [ ] |
+| M9 | Fix one item from the known-issues list in a branch, with a test (worked example: `646b8bd` fixed F1, F3, F4, F18, F20 with `DataIntegrityRegressionTests`. Pick a still-open one, such as F2 or F6) | [14_APPENDICES/06_KNOWN_ISSUES_AND_OBSERVATIONS.md](../14_APPENDICES/06_KNOWN_ISSUES_AND_OBSERVATIONS.md) | [ ] |
 | M10 | Give the two-minute project explanation out loud, timed | [13_INTERVIEW_PREPARATION/01_TWO_MINUTE_PROJECT_EXPLANATION.md](../13_INTERVIEW_PREPARATION/01_TWO_MINUTE_PROJECT_EXPLANATION.md) | [ ] |
 
 ---
@@ -150,7 +162,7 @@ These prove understanding better than reading. Tick each one when done.
 If you have not touched SpendLog for weeks or months, do this in order (about 90 minutes):
 
 1. **10 min** — Read [01_PROJECT_OVERVIEW.md](01_PROJECT_OVERVIEW.md) and the diagram in [02_SYSTEM_ARCHITECTURE/01_COMPLETE_SYSTEM_OVERVIEW.md](../02_SYSTEM_ARCHITECTURE/01_COMPLETE_SYSTEM_OVERVIEW.md).
-2. **5 min** — Run `git log --oneline -15` and compare with the audited commit `8e648b9` in [PROJECT_INVENTORY.md](PROJECT_INVENTORY.md). Anything newer is not yet in this handbook.
+2. **5 min** — Run `git log --oneline -15` and compare with the "Last handbook update" commit in [PROJECT_INVENTORY.md](PROJECT_INVENTORY.md) (currently `646b8bd`). Anything newer is not yet in this handbook.
 3. **15 min** — Re-read the endpoint table (inventory §4) and the services table (inventory §5.2).
 4. **20 min** — Re-read [06_REQUEST_RESPONSE_LIFECYCLE.md](../02_SYSTEM_ARCHITECTURE/06_REQUEST_RESPONSE_LIFECYCLE.md); it ties every layer together.
 5. **20 min** — Do milestones M1 and M2 again.

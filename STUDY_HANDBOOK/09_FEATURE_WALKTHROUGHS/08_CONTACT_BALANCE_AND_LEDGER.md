@@ -1,6 +1,6 @@
 # Feature 08 — Contact Balance and Ledger
 
-> **Source files:** [contacts/[id]/page.tsx](../../frontend/app/%28main%29/contacts/[id]/page.tsx), [services/balance.ts:3-12](../../frontend/services/balance.ts#L3-L12), [views.py:236-380](../../backend/accounts/views.py#L236-L380), tests `ContactBalanceTests` in [tests.py:161](../../backend/accounts/tests.py#L161)
+> **Source files:** [contacts/[id]/page.tsx](../../frontend/app/%28main%29/contacts/[id]/page.tsx), [services/balance.ts:3-12](../../frontend/services/balance.ts#L3-L12), [views.py:239-383](../../backend/accounts/views.py#L239-L383), tests `ContactBalanceTests` in [tests.py:161](../../backend/accounts/tests.py#L161)
 
 ## 1. Feature overview
 One page per contact showing the **net balance** (who owes whom, counting only unsettled amounts) and a combined **ledger** of shared-expense shares and personal loans, with Unsettled / Settled tabs, search and sort.
@@ -46,7 +46,7 @@ A partly settled row appears in **both** tabs. The balance is always computed fr
 
 ## 6. Backend implementation
 ```python
-# views.py:352-380 (condensed)
+# views.py:355-383 (condensed)
 @api_view(["GET"])
 @permission_classes([IsAuthenticated])
 def balance_view(request, pk):
@@ -85,7 +85,7 @@ flowchart TD
 ```
 
 ## 8. Detailed code walkthrough
-`contact_ledger` builds a uniform row for each kind of item ([views.py:274-328](../../backend/accounts/views.py#L274-L328)):
+`contact_ledger` builds a uniform row for each kind of item ([views.py:277-331](../../backend/accounts/views.py#L277-L331)):
 
 ```python
 for split in relevant_splits:

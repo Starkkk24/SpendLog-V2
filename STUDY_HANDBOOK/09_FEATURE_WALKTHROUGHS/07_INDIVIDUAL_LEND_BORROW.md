@@ -1,6 +1,6 @@
 # Feature 07 — Individual Lend / Borrow
 
-> **Source files:** [contacts/[id]/page.tsx](../../frontend/app/%28main%29/contacts/[id]/page.tsx) (form at lines 266-307), [services/transactions.ts:93-148](../../frontend/services/transactions.ts#L93-L148), [views.py:721-962](../../backend/accounts/views.py#L721-L962), [serializers.py:492-550](../../backend/accounts/serializers.py#L492-L550), [models.py:111-142](../../backend/accounts/models.py#L111-L142)
+> **Source files:** [contacts/[id]/page.tsx](../../frontend/app/%28main%29/contacts/[id]/page.tsx) (form at lines 266-307), [services/transactions.ts:93-148](../../frontend/services/transactions.ts#L93-L148), [views.py:734-975](../../backend/accounts/views.py#L734-L975), [serializers.py:512-570](../../backend/accounts/serializers.py#L512-L570), [models.py:111-142](../../backend/accounts/models.py#L111-L142)
 
 ## 1. Feature overview
 Record a direct loan with one contact — "You lent ₹500" or "You borrowed ₹200" — without creating a split expense. Entries can be settled partly or fully, unsettled, and deleted while untouched.
@@ -55,7 +55,7 @@ flowchart LR
 ```
 
 ## 8. Detailed code walkthrough
-**Why the contact travels through `context`** ([views.py:758-781](../../backend/accounts/views.py#L758-L781)):
+**Why the contact travels through `context`** ([views.py:771-794](../../backend/accounts/views.py#L771-L794)):
 
 ```python
 serializer = IndividualTransactionSerializer(
@@ -68,7 +68,7 @@ if serializer.is_valid():
 
 `contact` is read-only in the serializer, so a client cannot redirect the entry to another contact by putting `contact` in the body. The URL decides; the view verifies ownership; `save(contact=…)` injects it into `validated_data` for `create()`. The serializer re-checks ownership using `contact.owner_id` (no extra query — `test_own_contact_validates_without_queries` asserts **zero** queries during validation).
 
-**Delete protection** ([views.py:815-824](../../backend/accounts/views.py#L815-L824)): once any amount has been settled, the entry is part of the money history and cannot be removed — unlike transactions (F6).
+**Delete protection** ([views.py:828-837](../../backend/accounts/views.py#L828-L837)): once any amount has been settled, the entry is part of the money history and cannot be removed — unlike transactions (F6).
 
 ## 9. Data transformation
 `"500"` (input) → `{"direction": "lend", "amount": "500", "note": "", "transaction_datetime": "2026-11-01T14:00:00.000Z"}` → row (`settled_amount` 0) → ledger row `{"type": "individual", "direction": "lend", "amount": 500.0, "paid_by": "<your username>", "remaining_amount": 500.0, …}` → UI "You lent · +₹500.00".

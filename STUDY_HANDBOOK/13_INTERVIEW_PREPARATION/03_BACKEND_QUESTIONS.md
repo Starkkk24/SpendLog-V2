@@ -44,7 +44,7 @@ It only sets an attribute on the function; `api_view` reads it while building th
 ### Advanced
 
 **Q12. Explain the settlement locks in `update()`.**
-"Real settlement" = any non-payer split with `settled_amount > 0`. If present, changing the total or the payer raises; removing a settled participant raises. Payer changes move the auto-settlement from the old payer to the new one. Known gap: an unreachable `raise` means a settled participant's amount change is silently ignored (F1), and dropping the old payer during a payer change leaves its split behind (F18). I'd re-validate the stored sum at the end of the atomic block.
+"Real settlement" = any non-payer split with `settled_amount > 0`. If present, changing the total or the payer raises; removing a settled participant raises. Payer changes move the auto-settlement from the old payer to the new one. A settled participant's amount is also locked. That check was once unreachable code, so changes were silently ignored (F1), and dropping the old payer during a payer change left its split behind (F18). I found both with probes, pinned them with regression tests and fixed them. As a next step I'd re-validate the stored sum at the end of the atomic block, so any *future* path that breaks the invariant fails loudly.
 
 **Q13. How is the balance computed, and why not store it?**
 `contact_ledger` gathers splits that create a debt between you and the contact plus personal entries, signs them (+ they owe you, − you owe them), and `ledger_balance` sums the unsettled parts. Storing it would need updates on every create/edit/delete/settle and could drift; computing is always correct, and the query count is constant.

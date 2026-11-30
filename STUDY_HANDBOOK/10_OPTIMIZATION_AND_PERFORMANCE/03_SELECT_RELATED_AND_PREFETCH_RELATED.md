@@ -17,7 +17,7 @@
 ## 2. SpendLog uses both, in one queryset
 
 ```python
-# backend/accounts/views.py:141-153
+# backend/accounts/views.py:144-156
 def get_user_transactions(user):
     # Loads everything TransactionSerializer reads, so the
     # query count stays constant regardless of row count.

@@ -1,6 +1,6 @@
 # Feature 03 — Create a Split Transaction
 
-> **Source files:** [transactions/page.tsx](../../frontend/app/%28main%29/transactions/page.tsx), [CreateTransactionModal.tsx](../../frontend/components/transactions/CreateTransactionModal.tsx), [AmountKeypad.tsx](../../frontend/components/ui/AmountKeypad.tsx), [lib/datetime.ts](../../frontend/lib/datetime.ts), [services/transactions.ts:53-67](../../frontend/services/transactions.ts#L53-L67), [views.py:141-193](../../backend/accounts/views.py#L141-L193), [serializers.py:81-257](../../backend/accounts/serializers.py#L81-L257)
+> **Source files:** [transactions/page.tsx](../../frontend/app/%28main%29/transactions/page.tsx), [CreateTransactionModal.tsx](../../frontend/components/transactions/CreateTransactionModal.tsx), [AmountKeypad.tsx](../../frontend/components/ui/AmountKeypad.tsx), [lib/datetime.ts](../../frontend/lib/datetime.ts), [services/transactions.ts:53-67](../../frontend/services/transactions.ts#L53-L67), [views.py:144-196](../../backend/accounts/views.py#L144-L196), [serializers.py:81-268](../../backend/accounts/serializers.py#L81-L268)
 
 ## 1. Feature overview
 Record a shared expense: who paid (you or a contact), the total, a note, when it happened, who shares it, and each person's share — split equally, by amount or by percentage. The backend validates every rule and stores the transaction and its splits atomically, auto-settling the payer's own share.
@@ -19,9 +19,9 @@ This is SpendLog's core: one record of a bill, broken into shares, so balances c
 | Rule | Client | Server |
 |---|---|---|
 | Date and time chosen | toast | `DateTimeField` required |
-| Total > 0 and a valid expression | toast | `DecimalField` |
+| Total > 0 and a valid expression | toast | `DecimalField` + `validate()`: `total_amount <= 0` → 400 (since `646b8bd`) |
 | At least one participant | toast | (payer must be a participant) |
-| Every split amount is a valid, non-negative expression | toast | `DecimalField` |
+| Every split amount is a valid, non-negative expression (0 allowed) | toast | `DecimalField` + `validate()`: any `amount < 0` → 400 (since `646b8bd`; F20) |
 | Σ splits = total (± 0.005 on the client) | toast | exact `Decimal` equality |
 | Percentages total 100 (percentage mode) | blocks submit | (server only sees amounts) |
 | Exactly one payer | single dropdown | `validate()` |

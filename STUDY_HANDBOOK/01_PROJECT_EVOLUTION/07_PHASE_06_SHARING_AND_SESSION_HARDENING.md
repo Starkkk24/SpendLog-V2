@@ -62,4 +62,18 @@ And the profile page's error state gained a Logout button, because a user stuck 
 | Canvas 2D rendering, Blob, Web Share API, clipboard fallback | [09_FEATURE_WALKTHROUGHS/11_SHARE_STATEMENT.md](../09_FEATURE_WALKTHROUGHS/11_SHARE_STATEMENT.md) |
 | Distinguishing 4xx from 5xx in error handling | [06_FRONTEND/08_ERROR_HANDLING.md](../06_FRONTEND/08_ERROR_HANDLING.md) |
 
+## 6. After the audit: data-integrity fixes (`646b8bd`)
+
+The handbook audit (2026-11-07) recorded findings without changing code. On 2026-12-01, one commit fixed the ones that could corrupt money data or crash the server:
+
+| Finding | Before | After |
+|---|---|---|
+| F1 | Editing a settled participant's amount: 200, change silently ignored, splits ≠ total | 400; payer's amount still editable |
+| F18 | Payer change dropping the old payer: 200, old split left behind, splits ≠ total | 200, old payer's split deleted |
+| F20 | Negative shares or total ≤ 0: saved | 400; zero shares allowed |
+| F3 | Delete contact with only lend/borrow entries: 500 | 400 with a message |
+| F4 | Settle amount `"abc"`: 500 | 400 via the shared `parse_amount()` helper |
+
+It also added `DataIntegrityRegressionTests` (36 → 42 tests). Details: [04_BACKEND/07_VALIDATION_AND_SAVE_LIFECYCLE.md](../04_BACKEND/07_VALIDATION_AND_SAVE_LIFECYCLE.md) and [14_APPENDICES/06_KNOWN_ISSUES_AND_OBSERVATIONS.md](../14_APPENDICES/06_KNOWN_ISSUES_AND_OBSERVATIONS.md).
+
 Previous: [Phase 5](06_PHASE_05_OPTIMIZATION.md) · Back to the [timeline](01_PROJECT_TIMELINE.md)

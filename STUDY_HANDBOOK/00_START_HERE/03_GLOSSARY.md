@@ -10,11 +10,11 @@ Terms are grouped by area, then alphabetical.
 
 | Term | Definition | In SpendLog |
 |---|---|---|
-| **Balance** | Net money between you and a contact, counting only *unsettled* amounts. Positive means they owe you; negative means you owe them. | `ledger_balance()` in [views.py:339](../../backend/accounts/views.py#L339); Profile and contact pages |
+| **Balance** | Net money between you and a contact, counting only *unsettled* amounts. Positive means they owe you; negative means you owe them. | `ledger_balance()` in [views.py:342](../../backend/accounts/views.py#L342); Profile and contact pages |
 | **Contact** | A person you track money with. Belongs to one user; cannot log in. | `Contact` model |
 | **Direction** | For an individual transaction: `"lend"` (you gave money) or `"borrow"` (you received money). | `IndividualTransaction.direction` |
 | **Individual transaction** | A one-to-one loan with a contact, not split. Shown as "Personal" in the UI. | `IndividualTransaction` model |
-| **Ledger** | The combined list of expense splits and individual transactions between you and one contact. | `contact_ledger()` in [views.py:251](../../backend/accounts/views.py#L251) |
+| **Ledger** | The combined list of expense splits and individual transactions between you and one contact. | `contact_ledger()` in [views.py:254](../../backend/accounts/views.py#L254) |
 | **Open count** | Number of items with a remaining amount for a contact on the Profile page. | `open_count` in `profile_balance_view` |
 | **Payer** | The one person who paid a transaction: you (`payer_user`) or a contact (`payer_contact`), never both. | `Transaction` model + `TransactionSerializer.validate` |
 | **Real settlement** | Settlement on anyone *other than the payer*. The payer's own share is auto-settled at creation; that does not count. It is what locks the total and payer during editing. | `real_settlement_exists` in `TransactionSerializer.update`; `hasRealSettlement` in `EditTransactionModel.tsx` |
@@ -49,7 +49,7 @@ Terms are grouped by area, then alphabetical.
 |---|---|---|
 | **Class** | A blueprint for creating objects that bundle data and functions. | `class Contact(models.Model)` |
 | **Context manager** | An object used with `with` that runs setup and cleanup code automatically. | `with transaction.atomic():` |
-| **Decimal** | Exact decimal number type; avoids floating-point rounding errors with money. | `Decimal(str(amount))` in settle views; `DecimalField` |
+| **Decimal** | Exact decimal number type; avoids floating-point rounding errors with money. | `Decimal(str(value))` in `parse_amount()` (used by the settle views); `DecimalField` |
 | **Decorator** | A function that wraps another function to add behaviour, written `@name` above it. | `@api_view`, `@permission_classes`, `@admin.register` |
 | **Dictionary** | Key-value collection, `{"key": value}`. | Ledger rows in `contact_ledger` |
 | **Exception** | An error object that interrupts normal flow until caught with `try/except`. | `TransactionSplit.DoesNotExist` |

@@ -36,9 +36,9 @@ mindmap
       App "accounts"
         models (Contact, Transaction, TransactionSplit, IndividualTransaction)
         serializers (Signup, Contact, Split, Transaction, Individual)
-        views (3 APIViews + 15 function views + 4 helpers)
+        views (3 APIViews + 15 function views + 5 helpers)
         admin
-        tests (36)
+        tests (42)
       Auth
         SimpleJWT access 10 min / refresh 7 days
         token_blacklist

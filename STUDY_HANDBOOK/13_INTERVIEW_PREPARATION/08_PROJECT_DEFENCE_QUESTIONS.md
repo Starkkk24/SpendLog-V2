@@ -28,7 +28,7 @@ It started as auth and grew; at this size one app is easy to navigate. `views.py
 Most endpoints aren't plain CRUD — balances, settlement actions, statements — so generic views would need many overrides. Contacts would fit a `ModelViewSet`; I'd convert that one.
 
 **Q8. "How do you know your code is correct?"**
-36 API tests cover balance rules, tab membership, isolation (including identical 404 bodies), settle-all, statements and query counts. Gaps I know about: auth endpoints, contact CRUD, settlement endpoints, and the edit locks — and two invariant bugs (F1, F18) I'd lock in with tests before fixing.
+42 API tests cover balance rules, tab membership, isolation (including identical 404 bodies), settle-all, statements, query counts, and data-integrity regressions. When I found two bugs that broke the "splits sum to total" invariant (F1, F18), I wrote failing tests first, then fixed them; those tests check the stored rows, not just the response. Gaps I know about: auth endpoints, contact create/rename, successful settle/unsettle, and transaction delete.
 
 **Q9. "What would break first with 1,000 users?"**
 Nothing structural — data is per user and queries are bounded. Per user, large histories would make unpaginated lists and Python-side balances slower; free-tier cold starts and per-request DB connections would be the operational pain points.

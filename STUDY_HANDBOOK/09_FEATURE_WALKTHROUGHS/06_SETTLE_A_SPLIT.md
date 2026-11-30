@@ -1,6 +1,6 @@
 # Feature 06 — Settle a Split (Partial, Complete, Undo)
 
-> **Source files:** [transactions/[id]/page.tsx:105-202](../../frontend/app/%28main%29/transactions/[id]/page.tsx#L105-L202), [contacts/[id]/page.tsx:155-223](../../frontend/app/%28main%29/contacts/[id]/page.tsx#L155-L223), [services/transactions.ts:4-41](../../frontend/services/transactions.ts#L4-L41), [views.py:574-719](../../backend/accounts/views.py#L574-L719)
+> **Source files:** [transactions/[id]/page.tsx:105-202](../../frontend/app/%28main%29/transactions/[id]/page.tsx#L105-L202), [contacts/[id]/page.tsx:155-223](../../frontend/app/%28main%29/contacts/[id]/page.tsx#L155-L223), [services/transactions.ts:4-41](../../frontend/services/transactions.ts#L4-L41), [views.py:587-732](../../backend/accounts/views.py#L587-L732)
 
 ## 1. Feature overview
 Record that a participant has paid back some or all of their share of a group expense, or undo it. Available from the transaction detail page and from the contact's page.
@@ -78,14 +78,14 @@ function canSettle(split: Split) {
 When a contact paid, *other* contacts' splits (debts between two of your contacts) get no button — and the backend would return 403 for them.
 
 ## 9. Data transformation
-Typed `"50"` → `Number("50")` = 50 → JSON `{"amount": 50}` → `Decimal(str(50))` = `Decimal("50")` → `settled_amount` 100.00 + 50 = 150.00 → response numbers → invalidation → refetched JSON (`settled_amount: "150.00"`, `remaining_amount: 0.0`, `settled: true`).
+Typed `"50"` → `Number("50")` = 50 → JSON `{"amount": 50}` → `parse_amount(50)` → `Decimal(str(50))` = `Decimal("50")` → `settled_amount` 100.00 + 50 = 150.00 → response numbers → invalidation → refetched JSON (`settled_amount: "150.00"`, `remaining_amount: 0.0`, `settled: true`).
 
 ## 10. Error handling
 | Case | Backend | Frontend |
 |---|---|---|
 | Amount > remaining | 400 "cannot exceed the remaining amount" | console only; sheet stays open |
 | Amount ≤ 0 or empty (`Number("")` = 0) | 400 | console only |
-| Non-numeric string (only possible via the API) | **500** (F4) | — |
+| Non-numeric string, `"NaN"` or `"Infinity"` (only possible via the API) | 400 "Invalid settlement amount." (was **500** before `646b8bd`, F4) | — |
 | Already settled | 400 | — (button not shown) |
 | Not a party | 403 | — (button not shown) |
 | Split missing | 404 | — |

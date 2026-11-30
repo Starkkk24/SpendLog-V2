@@ -93,7 +93,7 @@ Why 401 and not 403? DRF returns 401 for "not authenticated" when the first auth
 ## 5. Walkthrough: `contact_detail` (GET, PATCH, DELETE)
 
 ```python
-# views.py:102-137 (reformatted; numbered comments added)
+# views.py:102-140 (reformatted; numbered comments added)
 @api_view(["GET", "PATCH", "DELETE"])
 @permission_classes([IsAuthenticated])
 def contact_detail(request, pk):
@@ -111,7 +111,8 @@ def contact_detail(request, pk):
         return Response(serializer.errors, status=400)
 
     elif request.method == "DELETE":
-        if TransactionSplit.objects.filter(contact=contact).exists():   # (4)
+        if (TransactionSplit.objects.filter(contact=contact).exists()          # (4)
+                or IndividualTransaction.objects.filter(contact=contact).exists()):
             return Response({"error": ("This contact cannot be deleted because "
                                        "they are part of existing transactions.")}, status=400)
         contact.delete()                                                # (5)
@@ -121,15 +122,15 @@ def contact_detail(request, pk):
 1. **Ownership in the lookup.** `get_object_or_404` runs `Contact.objects.get(id=pk, owner=request.user)` and raises `Http404` if nothing matches. A contact that exists but belongs to someone else does not match, so the response is identical to "does not exist". This is SpendLog's main data-isolation technique.
 2. **Read.** One instance → `ContactSerializer(contact).data`.
 3. **Partial update.** Passing the instance *and* `data` means "update". `partial=True` makes every field optional, which is what PATCH means.
-4. **Business rule.** `.exists()` runs a cheap `SELECT … LIMIT 1`. If the contact is in any split, deletion is refused with a readable message (the contacts page shows it in a dialog).
+4. **Business rule.** `.exists()` runs a cheap `SELECT … LIMIT 1`. If the contact is in any split **or has any lend/borrow entry**, deletion is refused with a readable message (the contacts page shows it in a dialog). `or` short-circuits: when the first query already finds a split, the second query never runs.
 5. **Delete.** Returns 204 with no body.
 
-> **Watch out (F3):** step 4 checks splits only. A contact with individual lend/borrow entries but no splits passes the check, then `contact.delete()` hits `on_delete=PROTECT` on `IndividualTransaction.contact` and raises `ProtectedError` → **500** (Verified (run)). Adding `or contact.individual_transactions.exists()` to the check would fix it.
+> **History (F3, fixed in `646b8bd`):** step 4 used to check splits only. A contact with lend/borrow entries but no splits passed the check, then `contact.delete()` hit `on_delete=PROTECT` on `IndividualTransaction.contact` and raised `ProtectedError` → **500**. The lesson: a pre-check must cover **every** `PROTECT` relationship pointing at the model. `Contact` is referenced by `Transaction.payer_contact`, `TransactionSplit.contact` and `IndividualTransaction.contact`. The payer case needs no query of its own because a payer always has a split.
 
 ## 6. Walkthrough: `transaction_list` (GET, POST)
 
 ```python
-# views.py:141-193 (reformatted; comments removed)
+# views.py:144-196 (reformatted; comments removed)
 def get_user_transactions(user):
     return Transaction.objects.filter(
         Q(payer_user=user) | Q(payer_contact__owner=user)
@@ -167,7 +168,7 @@ def transaction_list(request):
 ## 7. Walkthrough: `settle_split_view` (an action endpoint)
 
 ```python
-# views.py:574-667 (condensed)
+# views.py:587-680 (condensed)
 @api_view(["POST"])
 @permission_classes([IsAuthenticated])
 def settle_split_view(request, split_id):
@@ -200,9 +201,8 @@ def settle_split_view(request, split_id):
         amount = request.data.get("amount")
         if amount is None:
             return Response({"error": "Settlement amount is required."}, status=400)
-        try:
-            amount = Decimal(str(amount))
-        except (ValueError, TypeError):
+        amount = parse_amount(amount)
+        if amount is None:
             return Response({"error": "Invalid settlement amount."}, status=400)
         if amount <= 0:
             return Response({"error": "Settlement amount must be greater than zero."}, status=400)
@@ -222,12 +222,33 @@ def settle_split_view(request, split_id):
 | Lookup **without** an owner filter, then an explicit check | Different pattern from contacts: here a foreign split gives **403**, not 404. Splits are not owned directly — they are reachable through the transaction's payer — so the check spells out the two legal cases. |
 | The two legal cases | (a) **you paid** and this split is one of **your contacts'** shares → they are paying you back; (b) **your contact paid** and this split is **your** share → you are paying them back. Settling your own share when you paid, or a contact's share of a contact-paid transaction, is refused. |
 | `select_related(...)` | The authorization check touches five related objects; one JOIN query loads them all. |
-| `Decimal(str(amount))` | `str()` first, so a JSON number like `50.1` becomes `Decimal("50.1")` exactly, not the float's binary approximation. |
+| `parse_amount(amount)` | Shared helper (below). Returns a finite `Decimal`, or `None` for anything unusable. |
 | Validation ladder | Missing → invalid → non-positive → too large. Each returns a specific message. |
 | `save(update_fields=[...])` | Issues `UPDATE … SET settled_amount = …` for that column only. |
 | Response body | The frontend does not use it — it invalidates and refetches instead. |
 
-> **Watch out (F4):** `Decimal("abc")` raises `decimal.InvalidOperation`, which this `except` does not catch → 500. The same code is duplicated in `settle_individual_transaction_view`.
+### The `parse_amount` helper (added in `646b8bd`)
+
+```python
+# views.py:577-584
+def parse_amount(value):
+    # Returns a finite Decimal, or None for anything else
+    # ("abc", "NaN", "Infinity", lists, ...).
+    try:
+        amount = Decimal(str(value))
+    except (InvalidOperation, ValueError, TypeError):
+        return None
+    return amount if amount.is_finite() else None
+```
+
+| Line | Explanation |
+|---|---|
+| `Decimal(str(value))` | `str()` first, so a JSON number like `50.1` becomes `Decimal("50.1")` exactly, not the float's binary approximation. |
+| `except (InvalidOperation, ValueError, TypeError)` | `Decimal("abc")` raises `decimal.InvalidOperation`, which is **not** a `ValueError`. Before this helper, each settle view caught only `(ValueError, TypeError)`, so `"abc"` crashed with a 500 (finding F4). |
+| `amount.is_finite()` | `Decimal("NaN")` and `Decimal("Infinity")` parse *without* an error, but they are not amounts. Worse, `Decimal("NaN") <= 0` itself raises `InvalidOperation`, so without this line `"NaN"` would still crash at the next comparison. |
+| Returns `None` instead of a `Response` | The helper only parses; each view decides what error to send. That keeps it reusable and easy to test. |
+
+Both `settle_split_view` and `settle_individual_transaction_view` call it, so the parsing rule now lives in one place. This is the "extract repeated code" idea from [10_BACKEND_FUNCTION_REFERENCE.md §I](10_BACKEND_FUNCTION_REFERENCE.md), applied to the parsing half of the ladder.
 
 ## 8. The other function views at a glance
 

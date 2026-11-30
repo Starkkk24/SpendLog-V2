@@ -1,6 +1,6 @@
 # Feature 02 — Contact Management
 
-> **Source files:** [contacts/page.tsx](../../frontend/app/%28main%29/contacts/page.tsx), [services/contacts.ts](../../frontend/services/contacts.ts), [views.py:88-137](../../backend/accounts/views.py#L88-L137), [serializers.py:33-37](../../backend/accounts/serializers.py#L33-L37), [models.py:6-24](../../backend/accounts/models.py#L6-L24)
+> **Source files:** [contacts/page.tsx](../../frontend/app/%28main%29/contacts/page.tsx), [services/contacts.ts](../../frontend/services/contacts.ts), [views.py:88-140](../../backend/accounts/views.py#L88-L140), [serializers.py:33-37](../../backend/accounts/serializers.py#L33-L37), [models.py:6-24](../../backend/accounts/models.py#L6-L24)
 
 ## 1. Feature overview
 Users keep a private list of people they share money with: add, search, sort, rename and delete contacts. A contact who appears in any transaction cannot be deleted.
@@ -23,7 +23,7 @@ Every split participant and every lend/borrow entry refers to a contact. Contact
 | Name required, ≤ 100 characters, trimmed | Frontend `trim()` + DRF `CharField` |
 | Unique name per user | Database `unique_contact_per_owner` (500 on violation — F2) |
 | Cannot delete a contact used in a split | View check → 400 with a message |
-| Cannot delete a contact with lend/borrow entries | Database `PROTECT` → **500** (F3) |
+| Cannot delete a contact with lend/borrow entries | View check → 400 with the same message (since `646b8bd`; before that, database `PROTECT` → **500**, F3) |
 
 ## 5. Frontend implementation
 | Piece | Detail |
@@ -91,7 +91,7 @@ sequenceDiagram
 |---|---|---|
 | Duplicate name | **500** (IntegrityError, F2) | Nothing (console only); the sheet closes |
 | Delete contact in a split | 400 with message | Error dialog |
-| Delete contact with only lend/borrow entries | **500** (F3) | Error dialog with the fallback "Unable to delete this contact." |
+| Delete contact with only lend/borrow entries | 400 with message (was **500** before `646b8bd`, F3) | Error dialog with the backend message |
 | Rename to empty | — (client returns early) | Nothing happens |
 | List fails | — | "Failed to load contacts." + Retry |
 
@@ -109,7 +109,7 @@ sequenceDiagram
 - **Advanced:** Should deleting a contact be blocked, cascade, or "archive" the contact? Discuss data integrity, user expectations and the balance calculations.
 
 ## 13. Practical exercise
-Fix F2 and F3 together: add `validate_name` to `ContactSerializer` (pass `context={"request": request}` from both views), and extend the delete check to `contact.individual_transactions.exists()`. Write two tests asserting 400 for each case.
+F3 was fixed in `646b8bd`; read `test_delete_contact_with_individual_transaction_returns_400` in `DataIntegrityRegressionTests` to see how it is pinned. Now fix F2 the same way: add `validate_name` to `ContactSerializer` (pass `context={"request": request}` from both views) so a duplicate name returns 400, and write a test asserting it.
 
 ## 14. Related chapters
 [04_BACKEND/06_SERIALIZERS.md §5](../04_BACKEND/06_SERIALIZERS.md) · [07_DATABASE/04_KEYS_CONSTRAINTS_AND_ON_DELETE.md](../07_DATABASE/04_KEYS_CONSTRAINTS_AND_ON_DELETE.md) · [05_AUTHENTICATION_AND_SECURITY/08_USER_OWNERSHIP_AND_DATA_ISOLATION.md](../05_AUTHENTICATION_AND_SECURITY/08_USER_OWNERSHIP_AND_DATA_ISOLATION.md)

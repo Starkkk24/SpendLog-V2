@@ -92,10 +92,10 @@ Field-level detail: [07_DATABASE/02_SPENDLOG_ER_DIAGRAM.md](../07_DATABASE/02_SP
 
 | Strength | Weak point |
 |---|---|
-| Very easy to find code: one `views.py`, one `urls.py` | `views.py` is 961 lines and mixes auth, CRUD, reporting and settlement |
+| Very easy to find code: one `views.py`, one `urls.py` | `views.py` is 975 lines and mixes auth, CRUD, reporting and settlement |
 | Ownership rules are visible right where the data is queried | The same split-authorization block is copied in `settle_split_view` and `unsettle_split_view`; the same settle-amount parsing is copied in the split and individual settle views |
 | Computed endpoints return exactly what the UI needs | Their response shapes are not described by serializers, so there is no single schema to document or test against |
-| Business rules for transactions live in one serializer | `TransactionSerializer.update` is ~230 lines and holds one unreachable branch (finding F1) |
+| Business rules for transactions live in one serializer | `TransactionSerializer.update` is ~240 lines. Its size hid an unreachable branch (finding F1) until `646b8bd` |
 
 A natural next step, if the backend grows, would be splitting `accounts` into `accounts` (auth) and e.g. `ledger` (money), with an `urls.py` per app and the helpers moved into a `services.py`. That is a suggestion, not a description.
 

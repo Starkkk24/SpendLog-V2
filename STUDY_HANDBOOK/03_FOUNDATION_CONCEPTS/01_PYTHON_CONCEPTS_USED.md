@@ -214,7 +214,7 @@ except:
 
 A bare `except:` catches *everything*, including programming mistakes, and hides them as "Invalid token". `except TokenError:` would be precise.
 
-**SpendLog — catching too little (finding F4):**
+**SpendLog — catching too little (finding F4, fixed in `646b8bd`):** the settle views used to contain:
 
 ```python
 try:
@@ -223,7 +223,18 @@ except (ValueError, TypeError):
     return Response({"error": "Invalid settlement amount."}, status=400)
 ```
 
-`Decimal("abc")` raises `decimal.InvalidOperation`, which is **not** a `ValueError`, so it escapes and Django returns 500. Verified (run) during the audit.
+`Decimal("abc")` raises `decimal.InvalidOperation`, which is **not** a `ValueError`, so it escaped and Django returned 500 (Verified (run) during the audit). The fix names the right exception and moves the parsing into one helper:
+
+```python
+# views.py — parse_amount
+try:
+    amount = Decimal(str(value))
+except (InvalidOperation, ValueError, TypeError):
+    return None
+return amount if amount.is_finite() else None
+```
+
+The lesson: before writing an `except`, check which exception the call *actually* raises (try it in a Python shell: `Decimal("abc")`). Catch exactly that, neither everything (bare `except:`) nor too little.
 
 ## 9. Context managers (`with`)
 

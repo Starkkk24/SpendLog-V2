@@ -50,9 +50,9 @@ backend/
     ├── models.py                        Contact, Transaction, TransactionSplit, IndividualTransaction
     ├── serializers.py                   Signup, Contact, TransactionSplit, Transaction, IndividualTransaction serializers
     ├── views.py                         LoginAPI, SignupAPI, LogoutAPI, protected_view, contact/transaction/balance/
-    │                                    statement/profile/settlement/individual views + 4 helper functions
+    │                                    statement/profile/settlement/individual views + 5 helper functions
     ├── admin.py                         Admin registration for all 4 models
-    ├── tests.py                         36 API tests in 5 classes
+    ├── tests.py                         42 API tests in 6 classes
     └── migrations/
         ├── __init__.py
         ├── 0001_initial.py              Contact, Transaction(paid_by), TransactionSplit(signed_amount)

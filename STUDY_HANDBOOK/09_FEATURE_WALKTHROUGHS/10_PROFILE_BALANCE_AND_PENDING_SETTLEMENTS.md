@@ -1,6 +1,6 @@
 # Feature 10 — Profile Balance and Pending Settlements
 
-> **Source files:** [profile/page.tsx](../../frontend/app/%28main%29/profile/page.tsx), [ContactBalanceList.tsx](../../frontend/components/profile/ContactBalanceList.tsx), [services/balance.ts:22-28](../../frontend/services/balance.ts#L22-L28), [views.py:491-571](../../backend/accounts/views.py#L491-L571), tests `ProfileBalanceTests` ([tests.py:677](../../backend/accounts/tests.py#L677)) · **Latest change:** `8e648b9` (2026-11-02)
+> **Source files:** [profile/page.tsx](../../frontend/app/%28main%29/profile/page.tsx), [ContactBalanceList.tsx](../../frontend/components/profile/ContactBalanceList.tsx), [services/balance.ts:22-28](../../frontend/services/balance.ts#L22-L28), [views.py:494-574](../../backend/accounts/views.py#L494-L574), tests `ProfileBalanceTests` ([tests.py:677](../../backend/accounts/tests.py#L677)) · **Latest change:** `8e648b9` (2026-11-02)
 
 ## 1. Feature overview
 The Profile tab summarises your whole financial position: overall balance, total lent (others owe you), total borrowed (you owe others), and a list of every contact with an open balance, filterable by direction. It also hosts Logout.
@@ -69,7 +69,7 @@ flowchart LR
 
 ## 8. Detailed code walkthrough
 ```python
-# views.py:497-507 — a nested helper that closes over `contacts`
+# views.py:500-510 — a nested helper that closes over `contacts`
 contacts = {}
 
 def add(contact, amount):
@@ -83,7 +83,7 @@ def add(contact, amount):
 `setdefault` creates the entry the first time a contact is seen. The `contact` objects come from `select_related`, so `contact.name` costs no query.
 
 ```python
-# views.py:556-564
+# views.py:559-567
 balances = sorted(
     (entry for entry in contacts.values() if entry["balance"] != 0),
     key=lambda entry: -abs(entry["balance"]),

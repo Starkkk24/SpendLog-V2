@@ -1,6 +1,6 @@
 # Feature 11 — Share a Statement (WhatsApp Text, Copy, PNG Image)
 
-> **Source files:** [ShareStatementSheet.tsx](../../frontend/components/contacts/ShareStatementSheet.tsx), [lib/statement.ts](../../frontend/lib/statement.ts), [lib/statementImage.ts](../../frontend/lib/statementImage.ts), [services/balance.ts:30-42](../../frontend/services/balance.ts#L30-L42), [views.py:434-487](../../backend/accounts/views.py#L434-L487) · **Introduced:** `7b2683b`, `dc6bb94`, `2919a9e` (2026-11-01 → 11-02)
+> **Source files:** [ShareStatementSheet.tsx](../../frontend/components/contacts/ShareStatementSheet.tsx), [lib/statement.ts](../../frontend/lib/statement.ts), [lib/statementImage.ts](../../frontend/lib/statementImage.ts), [services/balance.ts:30-42](../../frontend/services/balance.ts#L30-L42), [views.py:437-490](../../backend/accounts/views.py#L437-L490) · **Introduced:** `7b2683b`, `dc6bb94`, `2919a9e` (2026-11-01 → 11-02)
 
 ## 1. Feature overview
 Build a statement of what you and a contact owe each other — filtered by status and date range — and send it as a WhatsApp message (monospace table), copy it, or share it as a PNG image.
