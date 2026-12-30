@@ -1,5 +1,7 @@
 # SpendLog 💸
 
+Live link: https://spendlog-v2.vercel.app/
+
 SpendLog is a personal expense and money-splitting web application built to record transactions and keep track of **who paid, who participated, and how much each person owes**.
 
 The goal is simple: instead of maintaining expenses in a diary or manually calculating who owes whom, SpendLog keeps the transaction history and its splits connected.
